@@ -1,4 +1,4 @@
-// Keeps the ledger in sync with `Nexium Ledger/ledger-data.json` in Google Drive (same design as
+// Keeps the ledger in sync with `NIS/NFI/ledger-data.json` in Google Drive (same design as
 // My Travel Planner). Every device keeps a full local copy, so the app works offline; Drive is the
 // master. Concurrent edits are merged per account/transaction/statement/rule against the last synced
 // snapshot; when the same item changed on two devices, this device's version wins and the other
@@ -19,6 +19,8 @@ export type FirstChoice = 'empty' | 'upload';
 
 interface Meta {
   connected: boolean;
+  /** 2 = the app's folder is Drive › NIS › NFI (checked, and moved there when it was the old folder). */
+  layout?: number;
   folderId?: string; backupsId?: string; statementsId?: string; fileId?: string;
   baseVersion?: string; base?: Data;
   lastSync?: number; lastBackupDay?: string;
@@ -115,7 +117,7 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
     busy.current = true;
     setState(s => ({ ...s, status: 'syncing' }));
     try {
-      if (!m.folderId) m.folderId = await drive.ensureFolder(drive.ROOT_FOLDER);
+      if (!m.folderId || m.layout !== 2) { m.folderId = await drive.appFolder(m.folderId); m.layout = 2; saveMeta(m); }
       if (!m.backupsId) m.backupsId = await drive.ensureFolder(drive.BACKUP_FOLDER, m.folderId);
       if (!m.fileId) m.fileId = (await drive.findFile(drive.DATA_FILE, m.folderId))?.id;
 
@@ -151,7 +153,7 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
           const now = dataRef.current;
           const apply = now === local ? merged : merge(strip(local), now, merged).data;
           if (canon(apply) !== canon(now) || now.sample) replaceData({ ...apply, sample: false });
-          if (conflicts) setNotice(`${conflicts} item${conflicts === 1 ? ' was' : 's were'} changed on two devices. This device’s version was kept; the other is saved in Drive › Nexium Ledger › Backups.`);
+          if (conflicts) setNotice(`${conflicts} item${conflicts === 1 ? ' was' : 's were'} changed on two devices. This device’s version was kept; the other is saved in Drive › NIS › NFI › Backups.`);
         }
       }
       m.base = result; m.lastSync = Date.now();
@@ -182,11 +184,11 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
     setState({ status: 'off' });
   }, []);
 
-  /** Stores an uploaded statement file in Drive › Nexium Ledger › Statements. Returns the Drive file id, or undefined when not connected. */
+  /** Stores an uploaded statement file in Drive › NIS › NFI › Statements. Returns the Drive file id, or undefined when not connected. */
   const uploadStatement = useCallback(async (file: File): Promise<string | undefined> => {
     const m = meta.current;
     if (!m.connected || !drive.hasValidToken() || !navigator.onLine) return undefined;
-    if (!m.folderId) m.folderId = await drive.ensureFolder(drive.ROOT_FOLDER);
+    if (!m.folderId || m.layout !== 2) { m.folderId = await drive.appFolder(m.folderId); m.layout = 2; }
     if (!m.statementsId) m.statementsId = await drive.ensureFolder(drive.STATEMENT_FOLDER, m.folderId);
     saveMeta(m);
     return (await drive.uploadBlob(m.statementsId, file.name, file)).id;

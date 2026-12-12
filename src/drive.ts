@@ -10,7 +10,11 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const FIELDS = 'id,version,modifiedTime';
 const TOKEN_KEY = 'nl:gtoken';
 
-export const ROOT_FOLDER = 'Nexium Ledger';
+/** The suite's folder in Drive, and this app's folder inside it: Drive › NIS › NFI. */
+export const SUITE_FOLDER = 'NIS';
+export const APP_FOLDER = 'NFI';
+/** The app's folder before the suite had a name; moved into the suite's folder when found. */
+const OLD_ROOT_FOLDER = 'Nexium Ledger';
 export const BACKUP_FOLDER = 'Backups';
 export const STATEMENT_FOLDER = 'Statements';
 export const DATA_FILE = 'ledger-data.json';
@@ -88,6 +92,35 @@ export async function ensureFolder(name: string, parentId?: string): Promise<str
   if (found) return found.id;
   const r = await call(`${API}/files?fields=id`, json({ name, mimeType: FOLDER_MIME, parents: parentId ? [parentId] : undefined }));
   return (await r.json()).id;
+}
+
+async function findFolder(name: string, parentId?: string): Promise<string | undefined> {
+  const q = `name='${esc(name)}' and mimeType='${FOLDER_MIME}' and trashed=false` + (parentId ? ` and '${parentId}' in parents` : '');
+  const j = await (await call(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id,capabilities/canAddChildren)&orderBy=createdTime&pageSize=20&spaces=drive`)).json();
+  return (j.files || []).find((x: any) => x.capabilities?.canAddChildren)?.id;
+}
+
+/** This app's folder, Drive › NIS › NFI. A folder from before (known by its id on this device, or found under its
+ *  old name) is moved there and renamed: its id and everything in it stay the same, so other devices keep working. */
+export async function appFolder(knownId?: string): Promise<string> {
+  let suite = await findFolder(SUITE_FOLDER);
+  let old: { id: string; name: string; parents: string[] } | undefined;
+  if (knownId) {
+    try { const j = await (await call(`${API}/files/${knownId}?fields=id,name,parents,trashed`)).json(); if (!j.trashed) old = { id: j.id, name: j.name, parents: j.parents || [] }; }
+    catch (e) { if (e instanceof AuthError) throw e; /* folder is gone: look it up by name below */ }
+  }
+  if (old && suite && old.name === APP_FOLDER && old.parents.includes(suite)) return old.id;
+  if (!old) {
+    const here = suite && await findFolder(APP_FOLDER, suite);
+    if (here) return here;
+    const id = await findFolder(OLD_ROOT_FOLDER);
+    if (id) { const j = await (await call(`${API}/files/${id}?fields=id,name,parents`)).json(); old = { id, name: j.name, parents: j.parents || [] }; }
+  }
+  if (!suite) suite = await ensureFolder(SUITE_FOLDER);
+  if (!old) return ensureFolder(APP_FOLDER, suite);
+  const move = old.parents.includes(suite) ? '' : `addParents=${suite}${old.parents.length ? `&removeParents=${old.parents.join(',')}` : ''}&`;
+  await call(`${API}/files/${old.id}?${move}fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: APP_FOLDER }) });
+  return old.id;
 }
 
 export async function findFile(name: string, parentId: string): Promise<DriveFile | null> {

@@ -1,11 +1,11 @@
 # NFI – Nexium Financial Intelligence
 
-The first app of the Nexium Intelligence Suite (NIS); the repository and the URL carry the name of the suite. Formerly "Nexium Ledger": the Drive folder keeps that name.
+The first app of the Nexium Intelligence Suite (NIS); the repository and the URL carry the name of the suite.
 
 A personal ledger for the Nexium Wio accounts (AED, USD, EUR) and the company debit card: import bank statements, mark every transaction as **business** or **private**, and see spending, fees and balances at a glance.
 
 - **App:** served by GitHub Pages under `/NIS/` (installable on phone and desktop)
-- **Data:** stored in the owner's Google Drive (`Nexium Ledger` folder), never in this repository.
+- **Data:** stored in the owner's Google Drive (folder `NIS/NFI`), never in this repository.
 
 ## Development
 

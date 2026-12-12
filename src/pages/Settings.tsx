@@ -22,7 +22,7 @@ export function Settings() {
 
       <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
         <h2 className="m-0 text-base font-semibold">Google Drive</h2>
-        <p className="m-0 text-note text-[13px]">Your ledger is saved in your own Google Drive (folder “Nexium Ledger”), so phone and computer show the same data. Uploaded statements are stored there too. Nothing is kept on any other server.</p>
+        <p className="m-0 text-note text-[13px]">Your ledger is saved in your own Google Drive (folder “NIS › NFI”), so phone and computer show the same data. Uploaded statements are stored there too. Nothing is kept on any other server.</p>
         <div className="flex flex-wrap items-center gap-3">
           <span className={`text-[13px] font-semibold ${sync.status === 'error' ? 'text-danger' : sync.status === 'idle' ? 'text-pos' : 'text-soft'}`}>{status[sync.status]}{sync.pending && sync.status === 'idle' ? ' · changes waiting' : ''}</span>
           {sync.lastSync && <span className="text-xs text-note">last sync {new Date(sync.lastSync).toLocaleString()}</span>}
