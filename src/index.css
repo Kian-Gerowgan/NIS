@@ -1,0 +1,208 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colours as RGB triplets so Tailwind can add opacity (bg-priv/15). */
+:root {
+  /* NIS design language "Deep space": near-black blue, fine lines, small corners, numbers in mono.
+     Three colour layers that never mix: data (blue / bronze / green), NEXUS-01 (cyan), chrome (greys). */
+  color-scheme: dark;
+  --bg: 12 16 23;          /* #0C1017 page */
+  --card: 18 24 35;        /* #121823 cards */
+  --sel: 28 37 54;         /* #1C2536 selected nav / row */
+  --inset: 8 11 16;        /* #080B10 segmented controls, inputs */
+  --line: 36 48 68;        /* #243044 card borders */
+  --line2: 30 40 58;       /* #1E283A table row lines */
+  --edge: 56 71 97;        /* #384761 button / input borders */
+  --dash: 110 124 146;     /* #6E7C92 dashed "unassigned" marks */
+  --ink: 230 237 247;      /* #E6EDF7 text */
+  --muted: 172 184 202;    /* #ACB8CA secondary text */
+  --soft: 196 206 220;     /* #C4CEDC supporting text that must stay readable */
+  --note: 146 159 181;     /* #929FB5 blue-grey side notes: rates, units, explanations; quieter than --muted, still easy to read */
+  --pos: 132 190 158;       /* same green as --earn: success, received */
+  --earn: 128 180 150;      /* #60D282 your own earnings/income (used transparent) */
+  --earnstrong: 188 219 201; /* #96E8AE numbers: your earnings */
+  --danger: 236 106 102;
+  --warn: 224 180 119;      /* #E0B477 amber: money still outstanding, pending, needs attention; not a fault (that is --danger) */
+  --biz: 92 128 188;       /* steel blue: Nexium / business */
+  --biztext: 171 195 238;
+  --bizstrong: 198 214 240;
+  --biztint: 29 46 73;     /* business panels */
+  --bizedge: 72 110 169;
+  --bizrow: 29 43 67;      /* business rows */
+  --priv: 196 154 204;      /* plum: private spending, always used transparent */
+  --privtext: 212 182 218;
+  --privstrong: 230 212 234;
+  --nfi: 63 213 232;       /* identity colour of NFI (logo, module switch, active-page marker): the same cyan as NEXUS-01, by the owner's choice */
+  --nx: 63 213 232;        /* #3FD5E8 cyan: NEXUS-01 only */
+  --nxtext: 141 233 245;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+/* Numbers in mono so amounts line up. Containers marked tnum keep the text font; their number cells get mono. */
+.tnum { font-variant-numeric: tabular-nums; font-family: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: -0.02em; }
+table.tnum, tbody.tnum, tr.tnum, section.tnum { font-family: inherit; letter-spacing: normal; }
+table.tnum td.text-right, table.tnum.text-right td { font-family: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: -0.02em; }
+
+.input {
+  height: 40px; padding: 0 12px; border-radius: 4px;
+  border: 1px solid rgb(var(--edge)); background: transparent; color: rgb(var(--ink)); /* see-through: takes the colour of the panel it sits in */
+  outline: none; width: 100%; box-sizing: border-box;
+}
+.input:focus { border-color: rgb(var(--nx)); }
+/* A dropdown or button clicked with the mouse does not stay highlighted; keyboard focus still shows. */
+[data-pointer] select.input:focus { border-color: rgb(var(--edge)); }
+[data-pointer] button:focus, [data-pointer] a:focus, [data-pointer] select:focus { outline: none; }
+select.input { padding-right: 28px; }
+.label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: rgb(var(--muted)); }
+
+.btn { font-family: 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: normal; height: 40px; padding: 0 16px; border-radius: 4px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.btn-primary { background: rgb(var(--ink)); color: rgb(var(--bg)); border: 0; }
+.input option { background: rgb(var(--card)); color: rgb(var(--ink)); }
+.btn-ghost { background: transparent; color: rgb(var(--ink)); border: 1px solid rgb(var(--edge)); font-weight: 500; }
+.btn-ghost:hover { background: rgb(255 255 255 / .06); }
+.btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+/* Soft light behind the page, so the glass panels have something to sit on. Fixed: it does not scroll. */
+body {
+  background-image:
+    radial-gradient(ellipse 55% 40% at 22% 8%, rgb(var(--biz) / .22), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 100% 35%, rgb(var(--nx) / .06), transparent 70%),
+    radial-gradient(ellipse 45% 32% at 28% 100%, rgb(var(--earn) / .10), transparent 70%),
+    radial-gradient(ellipse 45% 30% at 92% 98%, rgb(var(--priv) / .11), transparent 70%);
+  background-attachment: fixed;
+}
+/* Coloured panels, "dark glass": one even, dark tint of the panel's colour, with a fine light edge on top. */
+.glass { --ga: .10; background-color: rgb(var(--bg) / .55); background-image: linear-gradient(rgb(var(--gc) / var(--ga)), rgb(var(--gc) / var(--ga))); border-color: rgb(var(--gc) / .35); box-shadow: inset 0 1px 0 rgb(255 255 255 / .03); }
+.glass-strong { --ga: .17; border-color: rgb(var(--gc) / .55); }
+.glass-biz { --gc: var(--biz); }
+.glass-earn { --gc: var(--earn); }
+.glass-priv { --gc: var(--priv); }
+.glass-danger { --gc: var(--danger); --ga: .08; }
+/* Rows of a list in the same look: the same even tint. */
+.row-glass { --ra: .12; background-color: rgb(var(--card)); background-image: linear-gradient(rgb(var(--gc) / var(--ra)), rgb(var(--gc) / var(--ra))); }
+.row-glass.glass-priv { --ra: .13; background-color: rgb(var(--bg)); }
+.row-glass.glass-biz { --ra: .22; } /* clearly bluer than the neutral rows */
+/* Controls inside a coloured panel: the panel's own fill and no border (he asked for the borders to go); a light fill on hover. */
+.in-panel { background-color: transparent; }
+select.in-panel { text-align: right; text-align-last: right; padding-left: 8px; padding-right: 8px; }
+select.in-panel option { text-align: left; }
+.in-panel:focus { border-color: transparent; }
+.in-panel:focus-visible { background-color: rgb(255 255 255 / .08); }
+.in-panel option { background: rgb(var(--card)); color: rgb(var(--ink)); }
+.in-biz { border-color: transparent; color: rgb(var(--bizstrong)); }
+.in-earn { border-color: transparent; color: rgb(var(--earnstrong)); }
+.in-priv { border-color: transparent; color: rgb(var(--privstrong)); }
+.in-biz:hover, .in-earn:hover, .in-priv:hover { background-color: rgb(255 255 255 / .06); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.safe-top { padding-top: env(safe-area-inset-top); }
+
+/* Side notes inside a coloured panel: the panel's outline colour at half strength. */
+.glass .text-note { color: rgb(var(--gc) / .5); }
+/* Same in private rows of a list: the row's plum at half strength instead of grey. */
+.row-glass.glass-priv .text-note { color: rgb(var(--privtext) / .65); }
+/* Blue is darker than the other panel colours, so its notes get a little more. */
+.glass.glass-biz .text-note { color: rgb(var(--gc) / .6); }
+/* Private rows: everything in plum. Name as strong as the amount, the rest (date, account, note, fee) at half strength. */
+.row-glass.glass-priv .row-main { color: rgb(var(--privstrong)); }
+.row-glass.glass-priv .row-dim { color: rgb(var(--privtext) / .65); }
+/* Business rows, same idea: the name stays as it is, the side information in the business blue at half strength.
+   The light text blue is used, because the darker panel blue at 50 % is hardly readable on a row. */
+.row-glass.glass-biz .row-dim, .row-glass.glass-biz .text-note { color: rgb(var(--biztext) / .5); }
+/* Rows that are neither business nor private (own-account moves, exchanges, not yet sorted): side information in grey at half strength. */
+.row-plain .row-dim, .row-plain .text-note { color: rgb(var(--soft) / .5); }
+
+/* Shipment detail: a blue panel. Fields you type in are see-through with a thin blue outline; worked-out values have none. */
+.ship { color: rgb(var(--bizstrong)); }
+.glass.ship { --ga: .2; } /* as blue as the business rows of the transaction list */
+.ship .input { height: 32px; padding: 0 8px; font-size: 13px; background: transparent; border-color: rgb(var(--biz) / .5); color: rgb(var(--ink)); }
+.ship .input:hover { border-color: rgb(var(--biz) / .8); }
+.ship .input:focus { border-color: rgb(var(--biztext)); }
+[data-pointer] .ship select.input:focus { border-color: rgb(var(--biz) / .5); }
+.ship .input::placeholder { color: rgb(var(--biztext) / .4); }
+.ship .input option { background: rgb(var(--card)); color: rgb(var(--ink)); }
+.ship .label { color: rgb(var(--biztext) / .6); font-weight: 500; }
+.glass.glass-biz.ship .text-note { color: rgb(var(--biztext) / .55); }
+.ship input[type="date"]::-webkit-calendar-picker-indicator { opacity: .5; }
+
+/* Business side: every text and number in the business blue, also names, typed values and totals that would otherwise be white or grey
+   (the green of your own earnings and the red of warnings keep their colour). */
+.glass.glass-biz, .row-glass.glass-biz { color: rgb(var(--bizstrong)); }
+.row-glass.glass-biz .row-main,
+.glass.glass-biz .text-ink, .row-glass.glass-biz .text-ink,
+.glass.glass-biz .text-soft, .row-glass.glass-biz .text-soft,
+.glass.glass-biz.ship .input { color: rgb(var(--bizstrong)); }
+
+/* NEXUS-01 figure in the assistant panel. The head movement and the blink are drawn in Nexus.tsx; here are
+   the lights, which pulse (faster while an answer is coming in) and go out while the eyes are shut. */
+.nx-figure { position: relative; }
+.nx-blink .nx-eye { animation: none; opacity: 0; }
+.nx-glow { position: absolute; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  background: radial-gradient(circle, rgb(var(--nx) / .95), rgb(var(--nx) / 0) 66%); mix-blend-mode: screen; animation: nx-pulse 3.8s ease-in-out infinite; }
+.nx-eye { animation: nx-eye-pulse 9s ease-in-out infinite; }
+.nx-busy .nx-eye { animation-name: nx-pulse; }
+@keyframes nx-eye-pulse { 0%, 60%, 100% { opacity: .1; } 80% { opacity: .85; } }
+.nx-busy .nx-glow { animation-duration: .9s; }
+@keyframes nx-pulse { 0%, 100% { opacity: .1; } 50% { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .nx-glow { animation: none; opacity: .3; } }
+
+/* KPI tile: small label, large figure, small unit, one line of context. Used for the totals at the top of a page. */
+.kpi { min-width: 0; padding: 14px 16px; border: 1px solid rgb(var(--line)); border-radius: 12px; background: rgb(var(--card)); }
+.kpi-label { font-size: 13px; font-weight: 400; }
+.kpi-value { margin-top: 6px; font-size: 22px; line-height: 1.15; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+  font-family: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace; letter-spacing: -0.03em; }
+.kpi-unit { margin-left: 6px; font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.kpi-sub { margin-top: 6px; font-size: 13px; }
+/* Default colour of the quiet parts. Zero specificity, so a tile that is colour-coded (business, earnings, private) keeps its own. */
+:where(.kpi-label, .kpi-unit, .kpi-sub) { color: rgb(var(--note)); }
+/* A slightly smaller figure for tiles that share a row with several others. */
+.kpi-value.kpi-md { font-size: 19px; }
+
+/* Scrollbars: thin and quiet everywhere, a little clearer under the pointer. */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(var(--note) / .28); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover, :hover > ::-webkit-scrollbar-thumb:active { background: rgb(var(--note) / .6); }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: rgb(var(--note) / .35) transparent; } }
+/* KPI tiles in a row: 4, 2 or 1 across, by the width of their own column rather than of the window. */
+.kpi-wrap { container-type: inline-size; }
+.kpi-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@container (min-width: 24rem) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+@container (min-width: 50rem) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
+
+/* The handle between a side panel and the page. It takes no room of its own: a 7px grab area over the panel's border. */
+.resizer { position: sticky; top: 2.75rem; z-index: 20; flex: none; width: 7px; margin: 0 -4px 0 -3px; height: calc(100vh - 2.75rem); cursor: col-resize; touch-action: none; }
+.resizer::after { content: ''; position: absolute; inset: 0 3px; background: transparent; transition: background .15s; }
+.resizer:hover::after, .resizer:focus-visible::after, body.resizing .resizer:active::after { background: rgb(var(--nfi) / .6); }
+.resizer:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
+
+/* Typography: three families. Space Grotesk for page headings, IBM Plex Sans for all other text,
+   IBM Plex Mono for figures and for the NEXUS-01 identity (.tnum). */
+h1 { font-family: 'Space Grotesk', 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: -0.015em; }
+.kpi-value.kpi-pair { font-size: 16px; }
+.glass-warn { --gc: var(--warn); --ga: .08; }
+/* Tiles that sit directly on a page: 2 across, 4 once the page itself (not the window) is wide enough,
+   so they also fit when the side panels are open. */
+#nfi-page { container: page / inline-size; }
+.kpi-cols { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container page (min-width: 50rem) { .kpi-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container page (max-width: 24rem) { .kpi-cols .kpi-value { font-size: 18px; } }
+
+/* The mark on the page Ask NEXUS-01 where the next answer is written: a block that blinks like a text cursor. */
+@keyframes nfi-cursor { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.nfi-cursor { animation: nfi-cursor 1.1s steps(1, end) infinite; }
+@media (prefers-reduced-motion: reduce) { .nfi-cursor { animation: none; } }

@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { useStore } from '../store';
+import { downloadForRead, hasReadToken, listFolder, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
+import { alreadyImported, latestBalances, planFetch, statementFor, toTxs, type Plan, type SourceFile } from '../fetch';
+import { loadFile } from '../importers';
+import { longDate } from '../util';
+import type { Account } from '../types';
+import type { Page } from '../App';
+
+export const AUTOFETCH_KEY = 'nl:autofetch';
+const STATEMENT_FILE = /\.(pdf|csv|xlsx?|txt)$/i;
+
+/** "Fetch statements": reads new statement files from your Google Drive folders and imports them in one go. */
+export function FetchPanel({ go }: { go: (p: Page) => void }) {
+  const { data, saveSettings, saveAccount, addTxs } = useStore();
+  const folders = data.settings.statementFolders || [];
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ plans: Plan[]; newAccounts: Account[]; skipped: number } | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [done, setDone] = useState<string | null>(null);
+
+  useEffect(() => { loadGoogleSignIn().catch(() => {}); }, []);
+
+  const run = async () => {
+    setError(null); setDone(null); setResult(null);
+    try {
+      if (!hasReadToken()) { setBusy('Waiting for Google…'); await signInRead(); }
+      const files: SourceFile[] = [];
+      let skipped = 0;
+      const updated = [...folders];
+      for (let i = 0; i < updated.length; i++) {
+        const f = updated[i];
+        setBusy(`Looking in ${f.bank} folder…`);
+        if (!f.folderId) { updated[i] = { ...f, folderId: await resolveFolder(f.path) }; }
+        for (const x of await listFolder(updated[i].folderId!)) {
+          if (!STATEMENT_FILE.test(x.name)) continue;
+          if (alreadyImported(data, x)) { skipped++; continue; }
+          files.push({ id: x.id, name: x.name, bank: f.bank });
+        }
+      }
+      if (updated.some((f, i) => f.folderId !== folders[i].folderId)) saveSettings({ ...data.settings, statementFolders: updated });
+      const items: { file: SourceFile; loaded?: Awaited<ReturnType<typeof loadFile>>; error?: string }[] = [];
+      for (let i = 0; i < files.length; i++) {
+        setBusy(`Reading ${i + 1} of ${files.length}: ${files[i].name}`);
+        try {
+          const blob = await downloadForRead(files[i].id);
+          const loaded = await loadFile(new File([blob], files[i].name, { type: blob.type }));
+          items.push({ file: files[i], loaded });
+        } catch (e: any) { items.push({ file: files[i], error: e?.message || String(e) }); }
+      }
+      const r = planFetch(items, data);
+      setResult({ ...r, skipped });
+      setChosen(new Set(r.plans.filter(p => p.status === 'new' || p.status === 'balance').map(p => p.file.id)));
+    } catch (e: any) {
+      setError(e?.message || String(e));
+    } finally { setBusy(null); }
+  };
+
+  // Started from the Transactions page: run right away when Google access is still valid.
+  useEffect(() => {
+    let auto = false;
+    try { auto = sessionStorage.getItem(AUTOFETCH_KEY) === '1'; sessionStorage.removeItem(AUTOFETCH_KEY); } catch { /* storage blocked */ }
+    if (auto && folders.length && hasReadToken()) run();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const doImport = () => {
+    if (!result) return;
+    const plans = result.plans.filter(p => chosen.has(p.file.id));
+    const used = new Set(plans.flatMap(p => [...p.fresh.map(x => x.accountId), ...(p.result?.balances || []).map(b => b.accountId)]));
+    const accounts = [...data.accounts, ...result.newAccounts];
+    const bal = latestBalances(plans);
+    // New accounts first (with their balance), then balances of existing ones.
+    result.newAccounts.filter(a => used.has(a.id)).forEach(a => { const b = bal.get(a.id); saveAccount(b ? { ...a, balance: b.value, balanceDate: b.date } : a); });
+    data.accounts.forEach(a => { const b = bal.get(a.id); if (b && (!a.balanceDate || a.balanceDate <= b.date)) saveAccount({ ...a, balance: b.value, balanceDate: b.date }); });
+    let count = 0;
+    for (const p of plans) {
+      const st = statementFor(p, p.fresh.length);
+      const txs = toTxs(p.fresh, st.id, accounts, data);
+      count += txs.length;
+      addTxs(txs, st);
+    }
+    // Files with nothing new are remembered so the next fetch doesn't download them again.
+    const nothing = result.plans.filter(p => p.status === 'nothing-new' && !chosen.has(p.file.id)).map(p => p.file.id);
+    if (nothing.length) saveSettings({ ...data.settings, seenFiles: [...(data.settings.seenFiles || []), ...nothing] });
+    const created = result.newAccounts.filter(a => used.has(a.id)).map(a => a.name);
+    setDone(`Imported ${count} transaction${count === 1 ? '' : 's'} from ${plans.length} statement${plans.length === 1 ? '' : 's'}${created.length ? ` · new account${created.length === 1 ? '' : 's'}: ${created.join(', ')}` : ''}.`);
+    setResult(null);
+  };
+
+  if (!folders.length) {
+    return (
+      <section className="bg-card border border-line rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div><div className="font-semibold">Fetch statements from Google Drive</div><div className="text-[13px] text-muted">Add your bank statement folders in Settings first.</div></div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => go('settings')}>Set up folders</button>
+      </section>
+    );
+  }
+
+  const statusText = (p: Plan) => {
+    if (p.status === 'error') return `Could not read: ${p.error}`;
+    if (p.status === 'unrecognised') return 'Layout not recognised yet';
+    if (p.status === 'balance') return 'No transactions · balance only';
+    if (p.status === 'nothing-new') return `Nothing new${p.dups ? ` · ${p.dups} already in the ledger` : ''}`;
+    return `${p.fresh.length} new${p.dups ? ` · ${p.dups} already in the ledger` : ''}`;
+  };
+  const sel = result?.plans.filter(p => chosen.has(p.file.id)) || [];
+  const selCount = sel.reduce((n, p) => n + p.fresh.length, 0);
+  const willCreate = result ? result.newAccounts.filter(a => sel.some(p => p.fresh.some(x => x.accountId === a.id) || p.result?.balances.some(b => b.accountId === a.id))) : [];
+
+  return (
+    <section className="bg-card border border-line rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-semibold">Fetch statements from Google Drive</div>
+          <div className="text-[13px] text-note truncate">{folders.map(f => f.bank).join(' · ')} folders · only files not imported yet</div>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={run} disabled={!!busy}>{busy ? 'Fetching…' : 'Fetch statements'}</button>
+      </div>
+      {busy && <div className="text-[13px] text-soft">{busy}</div>}
+      {error && <div className="text-[13px] text-danger">{error}</div>}
+      {done && <div className="text-[13px] text-pos">{done}</div>}
+
+      {result && (result.plans.length === 0 ? (
+        <div className="text-[13px] text-muted">No new statement files{result.skipped ? ` (${result.skipped} imported before)` : ''}.</div>
+      ) : (
+        <>
+          <div className="border border-line rounded-xl overflow-auto max-h-[420px]">
+            <table className="w-full min-w-[560px] border-collapse text-[13px]">
+              <thead className="sticky top-0 bg-card"><tr className="text-left text-xs text-muted">
+                <th className="px-3 py-2 border-b border-line w-8"><span className="sr-only">Include</span></th>
+                <th className="px-3 py-2 border-b border-line">File</th>
+                <th className="px-3 py-2 border-b border-line">Period</th>
+                <th className="px-3 py-2 border-b border-line">What’s in it</th>
+              </tr></thead>
+              <tbody>
+                {result.plans.map(p => {
+                  const can = p.status === 'new' || p.status === 'balance';
+                  return (
+                    <tr key={p.file.id} className={can ? '' : 'text-muted'}>
+                      <td className="px-3 py-2 border-b border-line2"><input type="checkbox" className="w-4 h-4" disabled={!can} checked={chosen.has(p.file.id)}
+                        onChange={() => setChosen(s => { const n = new Set(s); n.has(p.file.id) ? n.delete(p.file.id) : n.add(p.file.id); return n; })} aria-label={`Include ${p.file.name}`} /></td>
+                      <td className="px-3 py-2 border-b border-line2"><div className="font-semibold">{p.file.name}</div><div className="text-xs text-note">{p.result?.bank || p.file.bank}</div></td>
+                      <td className="px-3 py-2 border-b border-line2 whitespace-nowrap">{p.result?.period ? `${longDate(p.result.period.from)} – ${longDate(p.result.period.to)}` : '—'}</td>
+                      <td className={`px-3 py-2 border-b border-line2 ${p.status === 'error' || p.status === 'unrecognised' ? 'text-priv-strong' : ''}`}>{statusText(p)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {willCreate.length > 0 && <div className="text-[13px] text-priv-strong">New account{willCreate.length === 1 ? '' : 's'} will be created: {willCreate.map(a => a.name).join(', ')}</div>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[13px] text-note">{selCount} transactions from {sel.length} file{sel.length === 1 ? '' : 's'}{result.skipped ? ` · ${result.skipped} files imported before` : ''}</span>
+            <div className="flex gap-2">
+              <button type="button" className="btn btn-ghost" onClick={() => setResult(null)}>Cancel</button>
+              <button type="button" className="btn btn-primary" disabled={!sel.length} onClick={doImport}>Import</button>
+            </div>
+          </div>
+        </>
+      ))}
+    </section>
+  );
+}

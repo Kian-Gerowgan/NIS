@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.env.*
+*.local
+.claude/settings.local.json
+# Bank statements and ledgers are private: they live in Google Drive, never in this repository.
+statements/
+*.pdf
+*.csv
+*.xlsx
+*.xls

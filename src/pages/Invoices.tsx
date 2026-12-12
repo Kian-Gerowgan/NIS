@@ -1,0 +1,287 @@
+import { Fragment, useState } from 'react';
+import { useStore } from '../store';
+import { CURRENCIES } from '../types';
+import type { Currency, InvoicePayment, InvoiceRecord } from '../types';
+import { Empty, Icon } from '../ui';
+import { convert, settleCur } from '../finance';
+import { money, parseAmount, today, uid } from '../util';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = (iso?: string) => (iso ? `${iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}` : '—');
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+type Status = 'paid' | 'part' | 'open' | 'overpaid' | 'refund' | 'cancelled' | 'proforma';
+
+export const invoicePaid = (i: InvoiceRecord) => (i.payments && i.payments.length ? sum(i.payments.map(p => p.amount)) : i.paid || 0);
+/** A gap this small is what the banks kept, not an unpaid rest. */
+const small = (i: InvoiceRecord) => Math.max(Math.abs(i.gross) * 0.02, 50);
+export function invoiceStatus(i: InvoiceRecord): Status {
+  if (i.cancelled) return 'cancelled';
+  if (i.proforma) return 'proforma';
+  if (i.gross < 0) return 'refund';
+  const paid = invoicePaid(i), gap = i.gross - paid;
+  if (!paid) return 'open';
+  if (gap > small(i)) return 'part';
+  if (-gap > small(i)) return 'overpaid';
+  return 'paid';
+}
+/** What is still to come in or to pay. */
+const openRest = (i: InvoiceRecord) => { const s = invoiceStatus(i); return s === 'open' || s === 'part' ? i.gross - invoicePaid(i) : 0; };
+/** What the banks kept on a settled invoice: paid less (debitor) or paid more (creditor) than the invoice. */
+const feeOf = (i: InvoiceRecord) => {
+  const s = invoiceStatus(i);
+  if (s !== 'paid' && s !== 'refund') return 0;
+  const gap = i.gross - invoicePaid(i);
+  return Math.abs(gap) > small(i) ? 0 : Math.max(0, i.side === 'debitor' ? gap : -gap);
+};
+const lastPaid = (i: InvoiceRecord) => [i.paidDate, ...(i.payments || []).map(p => p.date)].filter(Boolean).sort().pop() as string | undefined;
+
+const PILL: Record<Status, string> = {
+  paid: 'bg-earn/15 text-earn-strong', part: 'bg-warn/15 text-warn', open: 'bg-warn/15 text-warn',
+  overpaid: 'bg-[rgb(214_158_46/.15)] text-[rgb(226_184_102)]', refund: 'bg-white/10 text-soft', cancelled: 'bg-white/5 text-note', proforma: 'bg-white/5 text-note',
+};
+const TH = 'px-3 py-2.5 font-semibold whitespace-nowrap';
+const TD = 'px-3 py-2 border-t border-line2 whitespace-nowrap';
+
+export function Invoices() {
+  const { data, saveItem, deleteItems } = useStore();
+  const all = data.invoiceBook || [];
+  const cur = settleCur(data);
+  const [side, setSide] = useState<'debitor' | 'creditor' | 'all'>('debitor');
+  const years = [...new Set(all.map(i => i.date.slice(0, 4)))].sort();
+  const [year, setYear] = useState<string>(() => (years.includes(today().slice(0, 4)) ? today().slice(0, 4) : 'all'));
+  const [party, setParty] = useState('');
+  const [q, setQ] = useState('');
+  const [openOnly, setOpenOnly] = useState(false);
+  const [draft, setDraft] = useState<InvoiceRecord | null>(null);
+
+  const ofSide = all.filter(i => (side === 'all' || i.side === side) && (year === 'all' || i.date.startsWith(year)));
+  const parties = [...new Set(ofSide.map(i => i.party))].sort((a, b) => a.localeCompare(b));
+  const needle = q.trim().toLowerCase();
+  const rows = ofSide
+    .filter(i => !party || i.party === party)
+    .filter(i => !needle || `${i.party} ${i.number} ${i.comment || ''} ${i.country || ''}`.toLowerCase().includes(needle))
+    .filter(i => !openOnly || ['open', 'part'].includes(invoiceStatus(i)))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.number < b.number ? 1 : -1));
+
+  const usd = (v: number, c: Currency) => convert(v, c, cur, data.settings.rates);
+  const live = rows.filter(i => !i.cancelled && !i.proforma);
+  const totals = (xs: InvoiceRecord[]) => ({
+    count: xs.length,
+    invoiced: sum(xs.map(i => usd(i.gross, i.currency))),
+    paid: sum(xs.map(i => usd(invoicePaid(i), i.currency))),
+    open: sum(xs.map(i => usd(openRest(i), i.currency))),
+    openCount: xs.filter(i => openRest(i) > 0).length,
+    fees: sum(xs.map(i => usd(feeOf(i), i.currency))),
+  });
+  const t = totals(live), tOut = totals(live.filter(i => i.side === 'debitor')), tIn = totals(live.filter(i => i.side === 'creditor'));
+  const isAll = side === 'all';
+  const isDeb = side === 'debitor';
+  const add = () => setDraft({ id: uid('inv'), side: isAll ? 'debitor' : side, party: party || '', date: today(), number: '', currency: 'USD', gross: 0 });
+  const seg = (on: boolean) => `h-8 px-3 rounded-md text-[13px] font-semibold ${on ? 'bg-white/10 text-ink' : 'text-muted'}`;
+  // One figure with its label above and a line of context below. 'warn' marks money that is still outstanding.
+  const tile = (k: string, v: number, sub?: string, warn = false) => (
+    <div className="kpi">
+      <div className="kpi-label">{k}</div>
+      <div className={`kpi-value ${warn ? 'text-warn' : ''}`}>{money(v)}<span className="kpi-unit">{cur}</span></div>
+      {sub && <div className="kpi-sub">{sub}</div>}
+    </div>
+  );
+  const nInv = (n: number, open = false) => `${n} ${open ? 'open ' : ''}${n === 1 ? 'invoice' : 'invoices'}`;
+  // Share of the invoiced total that has been settled, for the progress line under the tiles.
+  const share = t.invoiced > 0.005 ? Math.max(0, Math.min(100, (t.paid / t.invoiced) * 100)) : null;
+  const pct = share === null ? '' : `${share.toFixed(1)}%`;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="m-0 text-2xl font-bold">Invoices</h1>
+          <div className="text-note mt-1">Incoming and outgoing invoices, payments and fees</div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Invoice side" className="flex gap-1 p-1 rounded-lg border border-edge">
+            <button type="button" aria-pressed={isDeb} className={seg(isDeb)} onClick={() => { setSide('debitor'); setParty(''); }}>Debitors · outgoing</button>
+            <button type="button" aria-pressed={side === 'creditor'} className={seg(side === 'creditor')} onClick={() => { setSide('creditor'); setParty(''); }}>Creditors · incoming</button>
+            <button type="button" aria-pressed={isAll} className={seg(isAll)} onClick={() => { setSide('all'); setParty(''); }}>All</button>
+          </div>
+          <select className="input !w-auto !h-10" aria-label="Year" value={year} onChange={e => setYear(e.target.value)}>
+            <option value="all">All years</option>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <button type="button" className="btn btn-ghost" onClick={add}>{Icon.plus}Add invoice</button>
+        </div>
+      </div>
+
+      {draft && (
+        <Editor i={draft} set={setDraft} isNew={!all.some(x => x.id === draft.id)} onCancel={() => setDraft(null)}
+          onSave={() => { saveItem('invoiceBook', { ...draft, party: draft.party.trim(), number: draft.number.trim() }); setDraft(null); }}
+          onDelete={() => { if (confirm(`Delete invoice ${draft.number || ''}?`)) { deleteItems('invoiceBook', [draft.id]); setDraft(null); } }} />
+      )}
+
+      {all.length === 0 && !draft && <Empty title="No invoices yet">Add an invoice to start your list.</Empty>}
+
+      {all.length > 0 && (
+        <>
+          {/* Four tiles in a row, two or one when the column is narrow (the assistant may be open beside it). */}
+          <div className="kpi-wrap flex flex-col gap-3">
+            <div className="kpi-grid">
+              {isAll ? <>
+                {tile('Invoices Issued', tOut.invoiced, nInv(tOut.count))}
+                {tile('Invoices Received', tIn.invoiced, nInv(tIn.count))}
+                {tile('Outstanding Receivables', tOut.open, nInv(tOut.openCount, true), tOut.open > 0.005)}
+                {tile('Outstanding Payables', tIn.open, nInv(tIn.openCount, true), tIn.open > 0.005)}
+              </> : <>
+                {tile('Total Invoiced', t.invoiced, nInv(t.count))}
+                {tile(isDeb ? 'Payments Received' : 'Payments Made', t.paid, pct ? `${pct} ${isDeb ? 'collected' : 'paid'}` : undefined)}
+                {tile(isDeb ? 'Outstanding Receivables' : 'Outstanding Payables', t.open, nInv(t.openCount, true), t.open > 0.005)}
+                {tile('Fees & Adjustments', t.fees, 'Bank fees and differences')}
+              </>}
+            </div>
+            {!isAll && share !== null && (
+              <div>
+                <div className="flex justify-between text-xs text-note"><span>{isDeb ? 'Collection progress' : 'Payment progress'}</span><span className="tnum text-nfi">{pct}</span></div>
+                <div className="mt-1.5 h-1 rounded-full bg-white/[.07] overflow-hidden" role="progressbar" aria-label={isDeb ? 'Collection progress' : 'Payment progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)}>
+                  <div className="h-full rounded-full bg-nfi/80" style={{ width: `${share}%` }} />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            <input className="input !w-56 !h-9" placeholder="Invoice number or name" aria-label="Search invoices" value={q} onChange={e => setQ(e.target.value)} />
+            <select className="input !w-auto !h-9" aria-label={isAll ? 'Customer or supplier' : isDeb ? 'Customer' : 'Supplier'} value={party} onChange={e => setParty(e.target.value)}>
+              <option value="">{isAll ? 'All customers and suppliers' : isDeb ? 'All customers' : 'All suppliers'}</option>
+              {parties.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <label className="inline-flex items-center gap-2 h-9 px-3 rounded-lg border border-line text-soft cursor-pointer"><input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)} />Open only</label>
+            <span className="ml-auto text-xs text-note">Rows in the invoice currency · totals in {cur} at the rates in Settings</span>
+          </div>
+
+          <section className="bg-card border border-line rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] border-collapse text-[13px] tnum">
+                <thead><tr className="text-xs text-note text-right">
+                  <th className={`${TH} text-left`}>{isAll ? 'Customer / supplier' : isDeb ? 'Customer' : 'Supplier'}</th><th className={`${TH} text-left w-[1%] !pr-8`}>Invoice</th><th className={`${TH} text-left w-[1%] !pr-8`}><span className="relative right-8">Invoice date</span></th><th className={`${TH} text-left w-[1%]`}><span className="relative right-5">{isAll ? 'Received / paid on' : isDeb ? 'Received on' : 'Transferred on'}</span></th>
+                  <th className={TH}><span className="relative right-3">Amount</span></th><th className={TH}><span className="relative right-2">{isAll ? 'Received / paid' : isDeb ? 'Received' : 'Paid'}</span></th><th className={TH}>Difference</th><th className={TH}>Status</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map(i => {
+                    const s = invoiceStatus(i), paid = invoicePaid(i), gap = i.gross - paid;
+                    const days = Math.max(0, Math.round((Date.parse(today()) - Date.parse(i.date)) / 86400000));
+                    const label = s === 'paid' ? 'Paid' : s === 'part' ? 'Part paid' : s === 'open' ? `Open · ${days} days` : s === 'overpaid' ? 'Check amount' : s === 'refund' ? 'Refund' : s === 'proforma' ? 'Proforma' : 'Cancelled';
+                    const dim = `${i.cancelled || i.proforma ? 'opacity-50' : ''} ${isAll && i.side === 'debitor' ? 'bg-biz-row' : ''}`;
+                    return (
+                      <Fragment key={i.id}>
+                        <tr className={`text-right cursor-pointer hover:bg-white/[.03] ${dim}`} onClick={() => setDraft(i)} title="Edit this invoice">
+                          <td className={`${TD} text-left`}>{isAll && <span className={`inline-block w-9 mr-2 text-[12px] font-semibold uppercase ${i.side === 'debitor' ? 'text-biz-text' : 'text-note'}`}>{i.side === 'debitor' ? 'Out' : 'In'}</span>}<span title={i.party} className={`inline-block max-w-[15rem] truncate align-bottom font-semibold ${isAll && i.side === 'debitor' ? 'text-biz-strong' : ''}`}>{i.party}</span>{i.country && <span className="text-note"> · {i.country}</span>}</td>
+                          <td className={`${TD} text-left !pr-8`}><span title={i.number} className="inline-block max-w-[5.5rem] truncate align-bottom">{i.number || '—'}</span></td>
+                          <td className={`${TD} text-left !pr-8`}><span className="relative right-8">{day(i.date)}</span></td>
+                          <td className={`${TD} text-left`}><span className="relative right-5">{lastPaid(i) ? day(lastPaid(i)) : <span className="text-note">{invoicePaid(i) ? 'no date' : '—'}</span>}</span></td>
+                          <td className={TD}><span className="relative right-3">{money(i.gross)} {i.currency}</span></td>
+                          <td className={TD}><span className="relative right-2">{paid ? `${money(paid)} ${i.currency}` : <span className="text-note">—</span>}</span></td>
+                          <td className={`${TD} ${i.cancelled || Math.abs(gap) < 0.005 ? 'text-note' : gap > 0 ? 'text-warn' : ''}`}>{i.cancelled ? '—' : `${money(gap)} ${i.currency}`}</td>
+                          <td className={TD}><span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold ${PILL[s]}`}>{label}</span></td>
+                        </tr>
+                        {(i.payments || []).map((p, n) => (
+                          <tr key={p.id} className={`text-right text-xs text-note ${dim}`}>
+                            <td colSpan={3} className="pl-8 pr-3 py-1.5 border-t border-line2 text-left whitespace-normal">Payment {n + 1} of {i.payments!.length}{p.note ? ` · ${p.note}` : ''}</td>
+                            <td className="px-3 py-1.5 border-t border-line2">{day(p.date)}</td>
+                            <td className="border-t border-line2" />
+                            <td className="px-3 py-1.5 border-t border-line2">{money(p.amount)} {i.currency}</td>
+                            <td className="border-t border-line2" /><td className="border-t border-line2" />
+                          </tr>
+                        ))}
+                        {i.comment && <tr className={`text-xs text-note ${dim}`}><td colSpan={8} className="pl-8 pr-3 pb-2 text-left whitespace-normal">{i.comment}</td></tr>}
+                      </Fragment>
+                    );
+                  })}
+                  {rows.length === 0 && <tr><td colSpan={8} className={`${TD} text-center text-note`}>No invoices match these filters.</td></tr>}
+                  {rows.length > 0 && isAll && ([['Total out', tOut], ['Total in', tIn]] as const).map(([k, x]) => (
+                    <tr key={k} className="text-right font-bold">
+                      <td className={`${TD} text-left`} colSpan={4}>{k} · {x.count} {x.count === 1 ? 'invoice' : 'invoices'}</td>
+                      <td className={TD}>{money(x.invoiced)} {cur}</td><td className={TD}>{money(x.paid)} {cur}</td>
+                      <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {cur}</td><td className={TD} />
+                    </tr>
+                  ))}
+                  {rows.length > 0 && !isAll && (
+                    <tr className="text-right font-bold">
+                      <td className={`${TD} text-left`} colSpan={4}>Total · {live.length} {live.length === 1 ? 'invoice' : 'invoices'}{rows.length > live.length ? ` · ${rows.length - live.length} cancelled or proforma left out` : ''}</td>
+                      <td className={TD}><span className="relative right-3">{money(t.invoiced)} {cur}</span></td><td className={TD}><span className="relative right-2">{money(t.paid)} {cur}</span></td>
+                      <td className={`${TD} ${t.open > 0.005 ? 'text-warn' : ''}`}>{money(t.open)} {cur}</td><td className={TD} />
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div className="text-xs text-note">The total under Difference counts only what is still open. A small gap on a settled invoice is what the banks kept and is counted under bank fees.</div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Plain form for one invoice. Nothing is saved before Save. */
+function Editor({ i, set, isNew, onSave, onCancel, onDelete }: { i: InvoiceRecord; set: (i: InvoiceRecord) => void; isNew: boolean; onSave: () => void; onCancel: () => void; onDelete: () => void }) {
+  const text = (label: string, value: string, on: (v: string) => void, cls = '', type = 'text') => <label className={`label ${cls}`}>{label}<input className="input" type={type} value={value} onChange={e => on(e.target.value)} /></label>;
+  const num = (label: string, value: number | undefined, on: (v: number | undefined) => void, cls = '') => (
+    <label className={`label ${cls}`}>{label}
+      <span className="relative block">
+        <input key={`${i.id}-${label}`} className="input tnum text-right !pr-12" inputMode="decimal" defaultValue={value ?? ''} onBlur={e => on(e.target.value.trim() ? parseAmount(e.target.value) ?? undefined : undefined)} />
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted pointer-events-none">{i.currency}</span>
+      </span>
+    </label>
+  );
+  const pays = i.payments || [];
+  const updP = (id: string, patch: Partial<InvoicePayment>) => set({ ...i, payments: pays.map(p => (p.id === id ? { ...p, ...patch } : p)) });
+  const ok = i.party.trim() && i.date;
+  return (
+    <section className="bg-card border border-line rounded-xl p-4 flex flex-col gap-4">
+      <h2 className="m-0 text-sm font-semibold">{isNew ? 'New invoice' : `Invoice ${i.number}`}</h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <label className="label">Side
+          <select className="input" value={i.side} onChange={e => set({ ...i, side: e.target.value as InvoiceRecord['side'] })}>
+            <option value="debitor">Debitor · outgoing</option><option value="creditor">Creditor · incoming</option>
+          </select>
+        </label>
+        {text(i.side === 'debitor' ? 'Customer' : 'Supplier', i.party, v => set({ ...i, party: v }), 'sm:col-span-2')}
+        {text('Country', i.country || '', v => set({ ...i, country: v || undefined }))}
+        {text('Invoice number', i.number, v => set({ ...i, number: v }))}
+        {text('Invoice date', i.date, v => set({ ...i, date: v }), '', 'date')}
+        {text('Customer number', i.customerNo || '', v => set({ ...i, customerNo: v || undefined }))}
+        <label className="label">Currency
+          <select className="input" value={i.currency} onChange={e => set({ ...i, currency: e.target.value as Currency })}>{CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}</select>
+        </label>
+        {num('Net', i.net, v => set({ ...i, net: v }))}
+        {num('Gross', i.gross, v => set({ ...i, gross: v ?? 0 }))}
+        {pays.length === 0 && num(i.side === 'debitor' ? 'Received' : 'Paid', i.paid, v => set({ ...i, paid: v }))}
+        {pays.length === 0 && text(i.side === 'debitor' ? 'Received on' : 'Paid on', i.paidDate || '', v => set({ ...i, paidDate: v || undefined }), '', 'date')}
+        {text('Comment', i.comment || '', v => set({ ...i, comment: v || undefined }), 'col-span-2 sm:col-span-4')}
+      </div>
+      <div>
+        <h3 className="m-0 text-sm font-semibold mb-2">Single payments · only when the invoice was paid in parts</h3>
+        <div className="flex flex-col gap-2">
+          {pays.map(p => (
+            <div key={p.id} className="flex flex-wrap items-center gap-2">
+              <input className="input !w-44" type="date" aria-label="Payment date" value={p.date || ''} onChange={e => updP(p.id, { date: e.target.value || undefined })} />
+              <span className="relative inline-block w-44">
+                <input className="input tnum !w-full text-right !pr-12" inputMode="decimal" aria-label="Payment amount" defaultValue={p.amount} onBlur={e => updP(p.id, { amount: parseAmount(e.target.value) ?? 0 })} />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted pointer-events-none">{i.currency}</span>
+              </span>
+              <input className="input flex-1 min-w-[12rem]" aria-label="Payment note" placeholder="Transfer fee 7.35 paid on top" value={p.note || ''} onChange={e => updP(p.id, { note: e.target.value || undefined })} />
+              <button type="button" className="btn btn-ghost btn-sm !text-danger" onClick={() => set({ ...i, payments: pays.filter(x => x.id !== p.id) })}>Remove</button>
+            </div>
+          ))}
+          <div><button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ ...i, payments: [...pays, { id: uid('pay'), amount: 0 }] })}>{Icon.plus}Add payment</button></div>
+        </div>
+      </div>
+      <label className="inline-flex items-center gap-2 text-[13px] text-soft cursor-pointer"><input type="checkbox" checked={!!i.cancelled} onChange={e => set({ ...i, cancelled: e.target.checked || undefined })} />Cancelled · the order was never placed, leave it out of the totals</label>
+      <label className="inline-flex items-center gap-2 text-[13px] text-soft cursor-pointer"><input type="checkbox" checked={!!i.proforma} onChange={e => set({ ...i, proforma: e.target.checked || undefined })} />Proforma · invoiced again later, leave it out of the totals</label>
+      <div className="flex flex-wrap justify-between gap-2">
+        {isNew ? <span /> : <button type="button" className="btn btn-ghost !text-danger" onClick={onDelete}>Delete invoice</button>}
+        <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onCancel}>Discard</button><button type="button" className="btn btn-primary" disabled={!ok} onClick={onSave}>Save</button></div>
+      </div>
+    </section>
+  );
+}
