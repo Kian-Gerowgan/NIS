@@ -231,7 +231,7 @@ function InvoiceFolders() {
     <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
       <div>
         <h2 className="m-0 text-base font-semibold">Invoice folders</h2>
-        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with invoice files; subfolders are included. “Fetch from Drive” on the Invoices page proposes every invoice there that isn’t in the app yet, and you confirm each one. A file named number_name gives the invoice number and the name; a supplier’s subfolder gives the supplier. The app only reads these folders, it never changes them.</p>
+        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with invoice files; subfolders are included. “Fetch data” in the top bar proposes every invoice there that isn’t in the app yet, and you confirm each one. A file named number_name gives the invoice number and the name; a supplier’s subfolder gives the supplier. The app only reads these folders, it never changes them.</p>
       </div>
       {rows.map((f, i) => (
         <div key={f.id} className="flex flex-wrap items-center gap-2">
@@ -260,7 +260,7 @@ function StatementFolders() {
     <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
       <div>
         <h2 className="m-0 text-base font-semibold">Statement folders</h2>
-        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with bank statements. “Fetch statements” imports every file there that isn’t in the app yet. Paste the path as shown on your PC (G:\My Drive\…) or in Drive. The app only reads these folders, it never changes them.</p>
+        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with bank statements. “Fetch data” in the top bar lists every file there that isn’t in the app yet. Paste the path as shown on your PC (G:\My Drive\…) or in Drive. The app only reads these folders, it never changes them.</p>
       </div>
       {rows.map((f, i) => (
         <div key={f.id} className="flex flex-wrap items-center gap-2">

@@ -5,7 +5,6 @@ import { Amount, Empty, ExchangeMark, Icon, EyeButton, MASK, MonthChart, Segment
 import { convert, passedOn, settleCur } from '../finance';
 import { aed, dayHeading, money, monthKey, monthLabel, norm, prevMonths, shortDate } from '../util';
 import { TxEditor } from './TxEditor';
-import { AUTOFETCH_KEY } from './FetchPanel';
 import type { Page } from '../App';
 
 type Filter = 'all' | 'B' | 'P' | 'U';
@@ -100,7 +99,6 @@ export function Transactions({ go }: { go: (p: Page) => void }) {
         <div className="flex gap-2">
           <button type="button" className="btn btn-ghost" onClick={() => setEdit(null)}>{Icon.plus}<span className="hidden sm:inline">Add manually</span></button>
           <button type="button" className="btn btn-ghost" onClick={() => go('import')}>Upload<span className="hidden sm:inline">&nbsp;statement</span></button>
-          <button type="button" className="btn btn-primary" onClick={() => { try { sessionStorage.setItem(AUTOFETCH_KEY, '1'); } catch { /* storage blocked */ } go('import'); }}>Fetch statements</button>
         </div>
       </div>
 

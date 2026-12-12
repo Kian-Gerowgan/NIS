@@ -7,11 +7,10 @@ import { longDate } from '../util';
 import type { Account } from '../types';
 import type { Page } from '../App';
 
-export const AUTOFETCH_KEY = 'nl:autofetch';
 const STATEMENT_FILE = /\.(pdf|csv|xlsx?|txt)$/i;
 
 /** "Fetch statements": reads new statement files from your Google Drive folders and imports them in one go. */
-export function FetchPanel({ go }: { go: (p: Page) => void }) {
+export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Changes when a fetch should start by itself. */ auto?: number }) {
   const { data, saveSettings, saveAccount, addTxs } = useStore();
   const folders = data.settings.statementFolders || [];
   const [busy, setBusy] = useState<string | null>(null);
@@ -57,12 +56,8 @@ export function FetchPanel({ go }: { go: (p: Page) => void }) {
     } finally { setBusy(null); }
   };
 
-  // Started from the Transactions page: run right away when Google access is still valid.
-  useEffect(() => {
-    let auto = false;
-    try { auto = sessionStorage.getItem(AUTOFETCH_KEY) === '1'; sessionStorage.removeItem(AUTOFETCH_KEY); } catch { /* storage blocked */ }
-    if (auto && folders.length && hasReadToken()) run();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Started from the Fetch data button: run right away when Google access is there.
+  useEffect(() => { if (auto && folders.length && hasReadToken()) run(); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const doImport = () => {
     if (!result) return;

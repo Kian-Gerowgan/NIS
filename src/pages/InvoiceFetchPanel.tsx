@@ -12,7 +12,7 @@ import type { Page } from '../App';
 export const driveFileUrl = (id: string) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
 
 /** "Fetch invoices": proposes the invoice files in your Drive folders that are not in the app yet. You check each line, then add. */
-export function InvoiceFetchPanel({ go }: { go: (p: Page) => void }) {
+export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Changes when a fetch should start by itself. */ auto?: number }) {
   const { data, saveSettings, saveItems } = useStore();
   const folders = data.settings.invoiceFolders || [];
   const [busy, setBusy] = useState<string | null>(null);
@@ -59,6 +59,8 @@ export function InvoiceFetchPanel({ go }: { go: (p: Page) => void }) {
       setError(e?.message || String(e));
     } finally { setBusy(null); }
   };
+
+  useEffect(() => { if (auto && folders.length && hasReadToken()) run(); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const up = (id: string, patch: Partial<Proposal>) => setRows(r => r && r.map(p => (p.id === id ? { ...p, ...patch } : p)));
   const toggle = (id: string) => setChosen(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });

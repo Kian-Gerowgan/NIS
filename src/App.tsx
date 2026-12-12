@@ -23,6 +23,8 @@ import { PrivateSpending } from './pages/PrivateSpending';
 import { Settlement } from './pages/Settlement';
 import { orderedProjects } from './finance';
 import { NexusPanel } from './Nexus';
+import { FetchData } from './pages/FetchData';
+import { hasReadToken, signInRead } from './drive';
 
 export type Page = 'overview' | 'transactions' | 'invoices' | 'agreements' | 'review' | 'earnings' | 'income' | 'spending' | 'settlement' | 'import' | 'accounts' | 'cashflow' | 'budgets' | 'margin' | 'ask' | 'news' | 'documents' | 'settings' | 'more';
 const PAGES: Page[] = ['overview', 'transactions', 'invoices', 'agreements', 'review', 'earnings', 'income', 'spending', 'settlement', 'import', 'accounts', 'cashflow', 'budgets', 'margin', 'ask', 'news', 'documents', 'settings', 'more'];
@@ -134,6 +136,21 @@ export function App() {
   const groups = NAV_GROUPS.filter(g => !(meeting && g.title === 'YOU'));
   const tabs = MOBILE_TABS.filter(n => !(meeting && n.p === 'income'));
 
+  // One button for everything read from Drive. Google's window has to open from the click itself.
+  const [fetching, setFetching] = useState<null | { tick: number; error?: string }>(null);
+  const startFetch = async () => {
+    setFetching({ tick: 0 });
+    const s = data.settings;
+    if (!(s.statementFolders || []).length && !(s.invoiceFolders || []).length) return;
+    try { if (!hasReadToken()) await signInRead(); setFetching({ tick: Date.now() }); }
+    catch (e: any) { setFetching({ tick: 0, error: e?.message || String(e) }); }
+  };
+  const fetchBtn = meeting ? null : (
+    <button type="button" onClick={startFetch} aria-label="Fetch data" title="Look for new statements and invoices in your Google Drive folders" className="flex items-center gap-1.5 h-7 px-3 rounded-full border border-edge text-soft text-xs hover:text-ink hover:bg-white/5">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg><span className="hidden sm:inline">Fetch data</span>
+    </button>
+  );
+
   const nexus = (
     <span className="relative">
       <button type="button" onClick={() => setNexusOpen(v => !v)} aria-expanded={nexusOpen} className={`tnum flex items-center gap-2 h-7 px-3 rounded-full border border-nx/70 text-nx-text text-xs hover:bg-nx/10 ${nexusOpen ? 'bg-nx/15' : ''}`}>
@@ -152,7 +169,7 @@ export function App() {
           <span className="h-7 px-3 flex items-center rounded-lg bg-white/10 border border-white/15 text-ink text-xs font-semibold" aria-current="true" title="Nexium Financial Intelligence">NFI</span>
           <span className="h-7 px-3 flex items-center rounded-lg text-xs text-muted/60" title="Nexium Sourcing Intelligence · later">NSI</span>
         </div>
-        {nexus}
+        <div className="flex items-center gap-2">{fetchBtn}{nexus}</div>
       </header>
       <div className="flex-1 flex min-w-0">
       {/* Desktop sidebar */}
@@ -238,6 +255,7 @@ export function App() {
           <div className="flex items-center justify-between px-4 h-12">
             <span className="font-bold tracking-wide"><span className="text-[12px] font-semibold tracking-[.18em] text-muted mr-2">NIS</span><span className="text-nfi">NFI</span></span>
             <div className="flex items-center gap-1">
+              {fetchBtn}
               {nexus}
               <button type="button" onClick={() => (sync.connected ? sync.syncNow() : go('settings'))} className="flex items-center gap-1.5 text-xs text-muted px-2 h-10"><span className={`w-2 h-2 rounded-full ${syncDot}`} />{syncText}</button>
               <a href="#settings" aria-label="Settings" className={`w-10 h-10 flex items-center justify-center ${page === 'settings' ? 'text-ink' : 'text-muted'}`}>{Icon.gear}</a>
@@ -267,7 +285,7 @@ export function App() {
         <main id="nfi-page" className="flex-1 px-4 md:px-8 py-5 md:py-7 pb-28 md:pb-10 max-w-[1400px] w-full">
           {page === 'overview' && <Overview go={go} />}
           {page === 'transactions' && <Transactions go={go} />}
-          {page === 'invoices' && <Invoices go={go} />}
+          {page === 'invoices' && <Invoices />}
           {page === 'agreements' && <Agreements />}
           {page === 'documents' && <Documents />}
           {page === 'margin' && <Margin />}
@@ -318,6 +336,7 @@ export function App() {
       {nexusOpen && <Resizer label="NEXUS-01 panel width" side="right" value={nexusW} min={280} max={560} onChange={setNexusW} onReset={() => setNexusW(nexusDefault())} />}
       <NexusPanel width={nexusW} open={nexusOpen} onClose={() => setNexusOpen(false)} app="NFI" page={page} shareable={page === 'invoices' || page === 'budgets' || page === 'earnings'} pageLabel={(page === 'earnings' && projects.find(p => p.id === sub[0])?.name) || NAV_GROUPS.flatMap(g => g.items).find(n => n.p === page)?.label || 'More'} />
 
+      {fetching && <FetchData go={go} onClose={() => setFetching(null)} tick={fetching.tick} error={fetching.error} />}
       <QuestionHost />
 
       {sync.choice && (

@@ -11,7 +11,6 @@ import {
 } from '../importers';
 import { matchAll, rematch } from '../match';
 import type { Page } from '../App';
-import { FetchPanel } from './FetchPanel';
 
 export function Import({ go }: { go: (p: Page) => void }) {
   const { data, addTxs, saveAccount, deleteStatement, setReference, sync } = useStore();
@@ -36,8 +35,6 @@ export function Import({ go }: { go: (p: Page) => void }) {
         <h1 className="m-0 text-2xl font-bold">Import</h1>
         <div className="text-note mt-1">Bank statements (PDF, CSV, Excel) or your existing Excel ledger</div>
       </div>
-
-      {!loaded && <FetchPanel go={go} />}
 
       {!loaded && (
         <div
