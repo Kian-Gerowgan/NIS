@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import { orderedProjects } from '../finance';
 import type { NewsCat, NewsItem } from '../types';
-import { Icon, Modal } from '../ui';
+import { Icon, Modal, ask } from '../ui';
 import { monthLabel, today, uid } from '../util';
 
 export const NEWS_CATS: { v: NewsCat; label: string; one: string; tag: string }[] = [
@@ -112,7 +112,7 @@ function NewsEditor({ item, onClose }: { item?: NewsItem; onClose: () => void })
         <label className="label col-span-2">Link · optional<input className="input" type="url" inputMode="url" placeholder="https://" value={n.link || ''} onChange={ev => setN({ ...n, link: ev.target.value })} /></label>
         <label className="col-span-2 flex items-center gap-2 text-[13px] text-soft"><input type="checkbox" className="w-4 h-4" checked={!!n.pinned} onChange={ev => setN({ ...n, pinned: ev.target.checked })} />Pin for the next call</label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {item ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this news entry?')) { deleteItems('news', [item.id]); onClose(); } }}>Delete</button> : <span />}
+          {item ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this news entry?')) { deleteItems('news', [item.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>

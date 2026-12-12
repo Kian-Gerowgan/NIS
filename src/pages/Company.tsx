@@ -8,7 +8,7 @@ import { budgetActuals } from '../budget';
 import { allDeals, convert, dealSplit, settleCur } from '../finance';
 import { invoicePaid } from './Invoices';
 import { CURRENCIES, type Budget, type Currency, type InvoiceRecord, type Obligation } from '../types';
-import { Modal } from '../ui';
+import { Modal, ask } from '../ui';
 import { longDate, money, monthLabel, parseAmount, shortDate, today, uid } from '../util';
 import type { Page } from '../App';
 
@@ -242,7 +242,7 @@ function ObligationEditor({ item, onClose }: { item?: Obligation; onClose: () =>
         <label className="label">Comment<input className="input" value={o.note || ''} onChange={ev => setO({ ...o, note: ev.target.value || undefined })} /></label>
         <label className="col-span-2 flex items-center gap-2 text-[13px] text-soft"><input type="checkbox" className="w-4 h-4" checked={!!o.done} onChange={ev => setO({ ...o, done: ev.target.checked || undefined })} />Paid (no longer listed)</label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {item ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this obligation?')) { deleteItems('obligations', [item.id]); onClose(); } }}>Delete</button> : <span />}
+          {item ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this obligation?')) { deleteItems('obligations', [item.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>

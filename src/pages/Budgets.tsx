@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import type { Budget, BudgetCost, BudgetIncome, BudgetProject, Currency, Data } from '../types';
-import { Empty, Icon } from '../ui';
+import { Empty, Icon, ask } from '../ui';
 import { allDeals, convert, settleCur } from '../finance';
 import { norm, parseAmount, uid } from '../util';
 import { budgetActuals, planMonths } from '../budget';
@@ -89,7 +89,7 @@ export function Budgets() {
       {shown && draft && draft.id === shown.id && (
         <Editor b={draft} set={setDraft} onCancel={() => setDraft(null)}
           onSave={() => { saveItem('budgets', draft); setDraft(null); }}
-          onDelete={() => { if (confirm(`Delete the budget ${draft.year}?`)) { deleteItems('budgets', [draft.id]); setDraft(null); setView('compare'); } }} />
+          onDelete={async () => { if (await ask(`Delete the budget ${draft.year}?`)) { deleteItems('budgets', [draft.id]); setDraft(null); setView('compare'); } }} />
       )}
     </div>
   );

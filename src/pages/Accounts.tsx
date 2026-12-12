@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES, type Account, type Currency } from '../types';
-import { Modal, fmtAed } from '../ui';
+import { Modal, fmtAed, ask } from '../ui';
 import { longDate, money, parseAmount, toAed, today, uid } from '../util';
 import { BANKS, bankOf } from '../banks';
 
@@ -105,7 +105,7 @@ function AccountEditor({ acc, onClose }: { acc?: Account; onClose: () => void })
           </label>
         )}
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {acc ? <button type="button" className="btn btn-ghost !text-danger" disabled={used} title={used ? 'Has transactions' : ''} onClick={() => { if (confirm(`Delete ${acc.name}?`)) { deleteAccount(acc.id); onClose(); } }}>Delete</button> : <span />}
+          {acc ? <button type="button" className="btn btn-ghost !text-danger" disabled={used} title={used ? 'Has transactions' : ''} onClick={async () => { if (await ask(`Delete ${acc.name}?`)) { deleteAccount(acc.id); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>

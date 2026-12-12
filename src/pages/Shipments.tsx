@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES, SHIP_CURS, type Currency, type Deal, type Project, type ProjectSection, type ShipCost, type ShipCur, type ShipLine, type ShipPayment, type Shipment } from '../types';
-import { EARN_BOX, Icon } from '../ui';
+import { EARN_BOX, Icon, ask } from '../ui';
 import { commission, convert, dealSplit, nexiumEarning, orderCalc, settleCur, shipCalc } from '../finance';
 import { longDate, money, parseAmount, today, uid } from '../util';
 
@@ -263,7 +263,7 @@ function ShipmentForm({ deal, isNew, onClose, onSaved }: { deal: Deal; isNew: bo
       </div>
 
       <div className="border-t border-biz/40 pt-4 flex flex-wrap justify-between gap-2">
-        {!isNew ? <button type="button" className="btn btn-ghost in-panel !border-transparent !text-danger hover:bg-white/5" onClick={() => { if (confirm(`Delete ${deal.title}?`)) { deleteItems('deals', [deal.id]); onClose(); } }}>Delete</button> : <span />}
+        {!isNew ? <button type="button" className="btn btn-ghost in-panel !border-transparent !text-danger hover:bg-white/5" onClick={async () => { if (await ask(`Delete ${deal.title}?`)) { deleteItems('deals', [deal.id]); onClose(); } }}>Delete</button> : <span />}
         <div className="flex items-center gap-2">
           {dirty && <span className="text-xs text-note">Not saved yet</span>}
           <button type="button" className="btn btn-ghost in-panel in-biz" onClick={onClose}>{dirty ? 'Discard' : 'Close'}</button>

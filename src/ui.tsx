@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Data, Tx, TxType } from './types';
 import { aed, kfmt, money, monthLabel } from './util';
 
@@ -101,6 +101,54 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
           <button type="button" onClick={onClose} aria-label="Close" className="w-10 h-10 -mr-2 flex items-center justify-center text-muted hover:text-ink">{Icon.close}</button>
         </div>
         <div className="px-5 pb-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Questions ---------- */
+// The app's own window for "are you sure?" and for a message, in place of the browser's boxes: those look
+// different everywhere and some browsers answer them by themselves.
+type Question = { message: string; ok: string; danger: boolean; info: boolean; done: (yes: boolean) => void };
+let openQuestion: ((q: Question) => void) | null = null;
+const DANGER = /^(delete|remove|replace)\b/i;
+/** Asks a yes/no question in the app's own window. The first word of a question like "Delete …?" names the button. */
+export function ask(message: string, opts: { ok?: string; info?: boolean } = {}): Promise<boolean> {
+  const verb = (message.match(/^(Delete|Remove|Replace|Disconnect|Set)\b/) || [])[1];
+  return new Promise(resolve => {
+    const q: Question = { message, ok: opts.ok || (opts.info ? 'OK' : verb === 'Set' ? 'Set aside' : verb || 'OK'), danger: !opts.info && DANGER.test(message), info: !!opts.info, done: resolve };
+    if (openQuestion) openQuestion(q); else resolve(opts.info ? true : window.confirm(message));
+  });
+}
+/** Shows a message with one button. */
+export const tell = (message: string) => ask(message, { info: true });
+
+/** Mounted once: draws the question that ask() or tell() opened. */
+export function QuestionHost() {
+  const [q, setQ] = useState<Question | null>(null);
+  const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { openQuestion = setQ; return () => { openQuestion = null; }; }, []);
+  useEffect(() => {
+    if (!q) return;
+    // A question that deletes starts on Cancel, so Enter alone never deletes.
+    (q.danger ? cancelRef : okRef).current?.focus();
+    // Before any window underneath hears it, so Escape closes only the question.
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); q.done(q.info); setQ(null); } };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, [q]);
+  if (!q) return null;
+  const answer = (yes: boolean) => { q.done(yes); setQ(null); };
+  return (
+    <div className="fixed inset-0 z-[70] bg-black/60 flex items-end sm:items-center justify-center sm:p-6" onClick={() => answer(q.info)}>
+      <div role="alertdialog" aria-modal="true" aria-describedby="question-text" onClick={e => e.stopPropagation()}
+        className="bg-card border border-line rounded-t-2xl sm:rounded-2xl shadow-lift w-full sm:max-w-md p-5 safe-bottom">
+        <p id="question-text" className="m-0 text-[15px] leading-relaxed break-words">{q.message}</p>
+        <div className="flex justify-end gap-2 mt-5">
+          {!q.info && <button ref={cancelRef} type="button" className="btn btn-ghost" onClick={() => answer(false)}>Cancel</button>}
+          <button ref={okRef} type="button" className={`btn ${q.danger ? 'btn-ghost !text-danger !border-danger/50' : 'btn-primary'}`} onClick={() => answer(true)}>{q.ok}</button>
+        </div>
       </div>
     </div>
   );

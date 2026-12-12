@@ -5,7 +5,7 @@ import { U } from './Shipments';
 import { allDeals, cashflow, convert, dueMonths, earningsInYear, settlement, settleCur, spendInYear } from '../finance';
 import { bankOf } from '../banks';
 import { CURRENCIES, type Account, type Currency, type Invoice } from '../types';
-import { EARN_BOX, Icon, Modal, Segmented } from '../ui';
+import { EARN_BOX, Icon, Modal, Segmented, ask } from '../ui';
 import { longDate, money, monthLabel, parseAmount, shortDate, today, uid } from '../util';
 import type { Page } from '../App';
 import { CompanyStatus } from './Company';
@@ -294,7 +294,7 @@ function InvoiceEditor({ kind, invoice, onClose }: { kind: Invoice['kind']; invo
         <label className="label col-span-2">Comment<input className="input" value={i.note || ''} onChange={ev => setI({ ...i, note: ev.target.value || undefined })} /></label>
         <label className="col-span-2 flex items-center gap-2 text-[13px] text-soft"><input type="checkbox" className="w-4 h-4" checked={!!i.done} onChange={ev => setI({ ...i, done: ev.target.checked || undefined })} />{kind === 'receivable' ? 'Received' : 'Paid'} (no longer listed)</label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {invoice ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm(`Delete this ${what}?`)) { deleteItems('invoices', [invoice.id]); onClose(); } }}>Delete</button> : <span />}
+          {invoice ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask(`Delete this ${what}?`)) { deleteItems('invoices', [invoice.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>

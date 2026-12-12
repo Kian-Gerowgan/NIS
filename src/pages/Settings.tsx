@@ -5,7 +5,7 @@ import type { Currency, Data, InvoiceFolder, StatementFolder } from '../types';
 import { BANKS } from '../banks';
 import { download, longDate, norm, parseAmount, today } from '../util';
 import { learnedFrom, learnedType } from '../classify';
-import { Segmented, TypeMark } from '../ui';
+import { Segmented, TypeMark, ask, tell } from '../ui';
 import { setNexusName, setNexusToken, useNexusName, useNexusToken } from '../Nexus';
 
 export function Settings() {
@@ -32,7 +32,7 @@ export function Settings() {
           {!sync.connected ? <button type="button" className="btn btn-primary" onClick={sync.connect}>Connect Google Drive</button> : (
             <>
               <button type="button" className="btn btn-primary" onClick={sync.syncNow}>{sync.status === 'needs-auth' ? 'Sign in & sync' : 'Sync now'}</button>
-              <button type="button" className="btn btn-ghost" onClick={() => { if (confirm('Disconnect Google Drive on this device? Your data stays in Drive and on this device.')) sync.disconnect(); }}>Disconnect</button>
+              <button type="button" className="btn btn-ghost" onClick={async () => { if (await ask('Disconnect Google Drive on this device? Your data stays in Drive and on this device.')) sync.disconnect(); }}>Disconnect</button>
             </>
           )}
         </div>
@@ -78,14 +78,14 @@ export function Settings() {
             try {
               const d = JSON.parse(await f.text()) as Data;
               if (d.version !== 1 || !Array.isArray(d.transactions)) throw new Error('Not an NFI backup.');
-              if (confirm(`Replace all data with ${f.name} (${d.transactions.length} transactions)?`)) replace({ ...d, sample: false });
-            } catch (err: any) { alert(err.message || String(err)); }
+              if (await ask(`Replace all data with ${f.name} (${d.transactions.length} transactions)?`)) replace({ ...d, sample: false });
+            } catch (err: any) { await tell(err.message || String(err)); }
           }} />
         </div>
         {data.sample && (
           <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-line">
             <span className="text-[13px] text-muted">You are looking at demo data.</span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Remove the demo data and start empty?')) replace(emptyData()); }}>Start empty</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { if (await ask('Remove the demo data and start empty?')) replace(emptyData()); }}>Start empty</button>
           </div>
         )}
       </section>
@@ -106,7 +106,7 @@ function NexusConnection() {
       <div className="flex flex-wrap items-center gap-3">
         <span className="flex items-center gap-2 text-[13px]"><span className={`w-2 h-2 rounded-full ${token ? 'bg-nx' : 'bg-white/25'}`} aria-hidden="true" />{token ? 'Connected' : 'Not connected'}</span>
         {token
-          ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Remove the gateway token from this browser?')) setNexusToken(''); }}>Disconnect</button>
+          ? <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { if (await ask('Remove the gateway token from this browser?')) setNexusToken(''); }}>Disconnect</button>
           : <span className="text-[13px] text-muted">Open NEXUS-01 at the top right to enter the token.</span>}
       </div>
       <label className="flex flex-col gap-1 max-w-xs">

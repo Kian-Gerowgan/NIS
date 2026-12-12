@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
+import { ask } from '../ui';
 import { downloadForRead, hasReadToken, listFolderDeep, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
 import { INVOICE_FILE, canRead, groupFiles, invoiceKnown, proposalReady, propose, type InvoiceFile, type Proposal } from '../invoiceFetch';
 import { loadFile } from '../importers';
@@ -67,8 +68,8 @@ export function InvoiceFetchPanel({ go }: { go: (p: Page) => void }) {
     setChosen(s => { const n = new Set(s); n.delete(p.id); return n; });
   };
   // For the first fetch: everything filed so far counts as handled, so only files added later are proposed.
-  const setAllAside = () => {
-    if (!rows || !confirm(`Set all ${rows.length} files aside? They are not proposed again. Nothing is added to the app and nothing changes in Drive.`)) return;
+  const setAllAside = async () => {
+    if (!rows || !(await ask(`Set all ${rows.length} files aside? They are not proposed again. Nothing is added to the app and nothing changes in Drive.`))) return;
     saveSettings({ ...data.settings, seenInvoiceFiles: [...(data.settings.seenInvoiceFiles || []), ...rows.flatMap(p => p.fileIds)] });
     setDone(`Set ${rows.length} file${rows.length === 1 ? '' : 's'} aside.`);
     setRows(null); setChosen(new Set());

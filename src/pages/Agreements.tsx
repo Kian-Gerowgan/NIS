@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES, type Agreement, type AgreementTransfer, type Currency } from '../types';
-import { Empty, Icon, Modal } from '../ui';
+import { Empty, Icon, Modal, ask } from '../ui';
 import { U } from './Shipments';
 import { agreementPayments, dueMonths } from '../finance';
 import { longDate, money, monthKey, monthLabel, parseAmount, today, uid } from '../util';
@@ -199,7 +199,7 @@ function AgreementEditor({ agreement, onClose }: { agreement?: Agreement; onClos
         <label className="label col-span-2">Link to the contract<input className="input" type="url" {...text('contractUrl')} placeholder="https://drive.google.com/…" /></label>
         <label className="label col-span-2">Note<input className="input" {...text('note')} /></label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {agreement ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this agreement and its recorded transfers?')) { deleteItems('agreements', [agreement.id]); onClose(); } }}>Delete</button> : <span />}
+          {agreement ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this agreement and its recorded transfers?')) { deleteItems('agreements', [agreement.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>

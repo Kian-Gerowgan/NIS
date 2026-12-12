@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES, type Currency, type OpenItem, type SettlementEntry } from '../types';
-import { Empty, Icon, Modal } from '../ui';
+import { Empty, Icon, Modal, ask } from '../ui';
 import { settlement } from '../finance';
 import { U } from './Shipments';
 import { longDate, money, monthLabel, parseAmount, today, uid } from '../util';
@@ -124,7 +124,7 @@ function EntryEditor({ entry, cur, onClose }: { entry?: SettlementEntry; cur: Cu
         <label className="label">Date<input className="input" type="date" value={e.date} onChange={ev => setE({ ...e, date: ev.target.value })} required /></label>
         <label className="label">Note<input className="input" value={e.note || ''} onChange={ev => setE({ ...e, note: ev.target.value || undefined })} /></label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {entry ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this line?')) { deleteItems('settlementEntries', [entry.id]); onClose(); } }}>Delete</button> : <span />}
+          {entry ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this line?')) { deleteItems('settlementEntries', [entry.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>
@@ -146,7 +146,7 @@ function ItemEditor({ item, cur, onClose }: { item?: OpenItem; cur: Currency; on
         <label className="label">Note<input className="input" value={it.note || ''} onChange={ev => setIt({ ...it, note: ev.target.value || undefined })} /></label>
         <label className="col-span-2 flex items-center gap-2 text-[13px] text-soft"><input type="checkbox" className="w-4 h-4" checked={!!it.done} onChange={ev => setIt({ ...it, done: ev.target.checked || undefined })} />Settled</label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {item ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this item?')) { deleteItems('openItems', [item.id]); onClose(); } }}>Delete</button> : <span />}
+          {item ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this item?')) { deleteItems('openItems', [item.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>

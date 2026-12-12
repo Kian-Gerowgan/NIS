@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES, type Currency, type Tx } from '../types';
-import { Modal, TypeToggle } from '../ui';
+import { Modal, TypeToggle, ask } from '../ui';
 import { parseAmount, today, uid } from '../util';
 
 /** Add or edit one transaction. */
@@ -71,7 +71,7 @@ export function TxEditor({ tx, onClose }: { tx?: Tx; onClose: () => void }) {
           <label className="label">Comment<input className="input" value={t.note || ''} onChange={e => up({ note: e.target.value })} /></label>
         </div>
         <div className="flex justify-between gap-2 pt-1">
-          {tx ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this transaction?')) { deleteTxs([tx.id]); onClose(); } }}>Delete</button> : <span />}
+          {tx ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this transaction?')) { deleteTxs([tx.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2">
             <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={!valid}>Save</button>

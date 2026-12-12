@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { typeFor } from '../classify';
 import { accountFrom, duplicateFinder, readStatement, type NewAccount } from '../banks';
 import type { Account, Deal, Project, Statement, Tx } from '../types';
-import { Empty, TypeMark } from '../ui';
+import { Empty, TypeMark, ask } from '../ui';
 import { dupKey, longDate, money, shortDate, today, uid } from '../util';
 import {
   ROLES, ROLE_LABEL, defaultGroupTypes, defaultTargets, detectColumns, detectHeader, detectLedger, isWio, loadFile, parseCommissions, parseGeneric, parseLedger, parsePdf, parseReference, parseWio,
@@ -109,7 +109,7 @@ export function Import({ go }: { go: (p: Page) => void }) {
                   <span className="text-biz-strong">{ref.filter(r => r.type === 'B').length} business</span> · <span className="text-priv-strong">{ref.filter(r => r.type === 'P').length} private</span> · {matched} matched with statement transactions
                 </div>
               </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (confirm('Remove the Excel list? Transactions keep types you chose by hand; the others go back to their defaults.')) setReference([]); }}>Remove</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { if (await ask('Remove the Excel list? Transactions keep types you chose by hand; the others go back to their defaults.')) setReference([]); }}>Remove</button>
             </div>
           );
         })()}
@@ -125,8 +125,8 @@ export function Import({ go }: { go: (p: Page) => void }) {
                   <div className="font-semibold truncate">{s.name}</div>
                   <div className="text-xs text-note">{longDate(s.importedAt.slice(0, 10))} · {s.count} transactions{s.driveFileId ? ' · in Google Drive' : ''}</div>
                 </div>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
-                  if (confirm(`Remove ${s.name} and its ${s.count} imported transactions?`)) deleteStatement(s.id, true);
+                <button type="button" className="btn btn-ghost btn-sm" onClick={async () => {
+                  if (await ask(`Remove ${s.name} and its ${s.count} imported transactions?`)) deleteStatement(s.id, true);
                 }}>Undo import</button>
               </div>
             ))}

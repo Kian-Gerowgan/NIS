@@ -2,7 +2,7 @@ import { NfiLogo } from './NfiLogo';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useStore } from './store';
 import { useUpdateCheck } from './updates';
-import { Icon, Modal } from './ui';
+import { Icon, Modal, QuestionHost } from './ui';
 import { money, shortDate, toAed } from './util';
 import { Transactions } from './pages/Transactions';
 import { Review } from './pages/Review';
@@ -317,6 +317,8 @@ export function App() {
 
       {nexusOpen && <Resizer label="NEXUS-01 panel width" side="right" value={nexusW} min={280} max={560} onChange={setNexusW} onReset={() => setNexusW(nexusDefault())} />}
       <NexusPanel width={nexusW} open={nexusOpen} onClose={() => setNexusOpen(false)} app="NFI" page={page} shareable={page === 'invoices' || page === 'budgets' || page === 'earnings'} pageLabel={(page === 'earnings' && projects.find(p => p.id === sub[0])?.name) || NAV_GROUPS.flatMap(g => g.items).find(n => n.p === page)?.label || 'More'} />
+
+      <QuestionHost />
 
       {sync.choice && (
         <Modal title="First sync" onClose={() => sync.choice!('empty')}>

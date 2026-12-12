@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES } from '../types';
 import type { Currency, InvoicePayment, InvoiceRecord } from '../types';
-import { Empty, Icon } from '../ui';
+import { Empty, Icon, ask } from '../ui';
 import { convert, settleCur } from '../finance';
 import { money, parseAmount, today, uid } from '../util';
 import { InvoiceFetchPanel, driveFileUrl } from './InvoiceFetchPanel';
@@ -122,7 +122,7 @@ export function Invoices({ go }: { go: (p: Page) => void }) {
       {draft && (
         <Editor i={draft} set={setDraft} isNew={!all.some(x => x.id === draft.id)} onCancel={() => setDraft(null)}
           onSave={() => { saveItem('invoiceBook', { ...draft, party: draft.party.trim(), number: draft.number.trim() }); setDraft(null); }}
-          onDelete={() => { if (confirm(`Delete invoice ${draft.number || ''}?`)) { deleteItems('invoiceBook', [draft.id]); setDraft(null); } }} />
+          onDelete={async () => { if (await ask(`Delete invoice ${draft.number || ''}?`)) { deleteItems('invoiceBook', [draft.id]); setDraft(null); } }} />
       )}
 
       {all.length === 0 && !draft && <Empty title="No invoices yet">Add an invoice to start your list.</Empty>}

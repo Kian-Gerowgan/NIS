@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES, type Currency, type Deal, type IncomeSource, type Project } from '../types';
-import { EARN_BOX, EARN_BOX_STRONG, Empty, EyeButton, Icon, MASK, Modal, Segmented } from '../ui';
+import { EARN_BOX, EARN_BOX_STRONG, Empty, EyeButton, Icon, MASK, Modal, Segmented, ask } from '../ui';
 import { SavingsSummary, ShipmentsSection, U } from './Shipments';
 import { OrdersSection } from './Orders';
 import { AccountPage, emptyAccount } from './Account';
@@ -637,14 +637,14 @@ function ProjectEditor({ project, onClose }: { project?: Project; onClose: () =>
                 </select>
                 <button type="button" className="btn btn-ghost btn-sm" aria-label="Move up" disabled={i === 0} onClick={() => move(-1)}>↑</button>
                 <button type="button" className="btn btn-ghost btn-sm" aria-label="Move down" disabled={i === (p.sections || []).length - 1} onClick={() => move(1)}>↓</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (!n || confirm(`Remove ${s.name}? Its ${n} deal${n === 1 ? '' : 's'} stay in the project, without a subpage.`)) setP({ ...p, sections: (p.sections || []).filter(x => x.id !== s.id) }); }}>Remove</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { if (!n || await ask(`Remove ${s.name}? Its ${n} deal${n === 1 ? '' : 's'} stay in the project, without a subpage.`)) setP({ ...p, sections: (p.sections || []).filter(x => x.id !== s.id) }); }}>Remove</button>
               </div>
             );
           })}
           <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => setP({ ...p, sections: [...(p.sections || []), { id: uid('sec'), name: '' }] })}>{Icon.plus}Add subpage</button>
         </div>
         <div className="flex justify-between gap-2 pt-2">
-          {project ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm(`Delete ${project.name}${count ? ` and its ${count} deals` : ''}?`)) { deleteProject(project.id); onClose(); } }}>Delete</button> : <span />}
+          {project ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask(`Delete ${project.name}${count ? ` and its ${count} deals` : ''}?`)) { deleteProject(project.id); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>
@@ -701,7 +701,7 @@ function DealEditor({ deal, projectId, sectionId, onClose }: { deal?: Deal; proj
           <Segmented<Deal['status']> label="Status" value={d.status} onChange={status => up({ status })} options={[{ v: 'open', label: 'Open (expected)' }, { v: 'booked', label: 'Booked (in settlement)' }]} />
         </div>
         <div className="col-span-2 flex justify-between gap-2 pt-1">
-          {deal ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm('Delete this deal?')) { deleteItems('deals', [deal.id]); onClose(); } }}>Delete</button> : <span />}
+          {deal ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask('Delete this deal?')) { deleteItems('deals', [deal.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>
@@ -835,7 +835,7 @@ function IncomeEditor({ source, onClose }: { source?: IncomeSource; onClose: () 
         <label className="label">Until month (optional)<input className="input" type="month" value={s.end || ''} onChange={e => setS({ ...s, end: e.target.value || undefined })} /></label>
         <label className="label col-span-2">Paid by<input className="input" value={s.payer || ''} onChange={e => setS({ ...s, payer: e.target.value || undefined })} placeholder="Company that pays it" /></label>
         <div className="col-span-2 flex justify-between gap-2 pt-2">
-          {source ? <button type="button" className="btn btn-ghost !text-danger" onClick={() => { if (confirm(`Delete ${source.name}?`)) { deleteItems('incomeSources', [source.id]); onClose(); } }}>Delete</button> : <span />}
+          {source ? <button type="button" className="btn btn-ghost !text-danger" onClick={async () => { if (await ask(`Delete ${source.name}?`)) { deleteItems('incomeSources', [source.id]); onClose(); } }}>Delete</button> : <span />}
           <div className="flex gap-2"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save</button></div>
         </div>
       </form>
