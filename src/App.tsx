@@ -267,7 +267,7 @@ export function App() {
         <main id="nfi-page" className="flex-1 px-4 md:px-8 py-5 md:py-7 pb-28 md:pb-10 max-w-[1400px] w-full">
           {page === 'overview' && <Overview go={go} />}
           {page === 'transactions' && <Transactions go={go} />}
-          {page === 'invoices' && <Invoices />}
+          {page === 'invoices' && <Invoices go={go} />}
           {page === 'agreements' && <Agreements />}
           {page === 'documents' && <Documents />}
           {page === 'margin' && <Margin />}

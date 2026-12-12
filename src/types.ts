@@ -329,9 +329,22 @@ export interface Settings {
   statementFolders?: StatementFolder[];
   /** Drive files checked by "Fetch statements" that had nothing new (not looked at again). */
   seenFiles?: string[];
+  /** Google Drive folders the "Fetch invoices" button reads; subfolders are included. */
+  invoiceFolders?: InvoiceFolder[];
+  /** Drive files set aside in "Fetch invoices" (not an invoice, or not wanted): not proposed again. */
+  seenInvoiceFiles?: string[];
   /** Names of your own accounts / group companies (e.g. "My Company LLC"): transfers to or from them are
    *  moves between your own accounts, not business or private spending. */
   ownAccounts?: string[];
+}
+
+/** A Drive folder with invoice files: outgoing invoices (debitor) or suppliers' invoices (creditor). */
+export interface InvoiceFolder {
+  id: string;
+  side: 'debitor' | 'creditor';
+  path: string;
+  /** Drive folder id, found from the path on the first fetch. */
+  folderId?: string;
 }
 
 export interface StatementFolder {
@@ -446,4 +459,6 @@ export interface InvoiceRecord {
   cancelled?: boolean;
   /** A proforma that was invoiced again later: listed, but left out of every total, so nothing counts twice. */
   proforma?: boolean;
+  /** Drive file the invoice was fetched from. */
+  sourceFileId?: string;
 }

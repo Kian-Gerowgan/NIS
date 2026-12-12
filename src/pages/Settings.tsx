@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { emptyData } from '../sample';
-import type { Currency, Data, StatementFolder } from '../types';
+import type { Currency, Data, InvoiceFolder, StatementFolder } from '../types';
 import { BANKS } from '../banks';
 import { download, longDate, norm, parseAmount, today } from '../util';
 import { learnedFrom, learnedType } from '../classify';
@@ -59,6 +59,7 @@ export function Settings() {
       </section>
 
       <StatementFolders />
+      <InvoiceFolders />
 
       <SortingRules />
 
@@ -215,6 +216,35 @@ function SortingRules() {
           </div>
         )}
         {learned.length > 12 && <button type="button" className="btn btn-ghost btn-sm self-start" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show fewer' : `Show all ${learned.length}`}</button>}
+      </div>
+    </section>
+  );
+}
+
+/** Google Drive folders that "Fetch invoices" reads: outgoing invoices and suppliers' invoices. */
+function InvoiceFolders() {
+  const { data, saveSettings } = useStore();
+  const [rows, setRows] = useState<InvoiceFolder[]>(() => data.settings.invoiceFolders || []);
+  const saved = JSON.stringify(rows) === JSON.stringify(data.settings.invoiceFolders || []);
+  const up = (i: number, patch: Partial<InvoiceFolder>) => setRows(r => r.map((x, j) => (j === i ? { ...x, ...patch, ...(patch.path != null ? { folderId: undefined } : {}) } : x)));
+  return (
+    <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
+      <div>
+        <h2 className="m-0 text-base font-semibold">Invoice folders</h2>
+        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with invoice files; subfolders are included. “Fetch from Drive” on the Invoices page proposes every invoice there that isn’t in the app yet, and you confirm each one. A file named number_name gives the invoice number and the name; a supplier’s subfolder gives the supplier. The app only reads these folders, it never changes them.</p>
+      </div>
+      {rows.map((f, i) => (
+        <div key={f.id} className="flex flex-wrap items-center gap-2">
+          <select className="input !w-auto" value={f.side} aria-label="Kind of invoices" onChange={e => up(i, { side: e.target.value as InvoiceFolder['side'] })}>
+            <option value="debitor">Debitor · outgoing</option><option value="creditor">Creditor · incoming</option>
+          </select>
+          <input className="input flex-[1_1_320px] min-w-0" value={f.path} aria-label="Folder path" placeholder="G:\My Drive\…\Invoices" onChange={e => up(i, { path: e.target.value })} />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows(r => r.filter((_, j) => j !== i))}>Remove</button>
+        </div>
+      ))}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows(r => [...r, { id: `ifold-${Date.now().toString(36)}`, side: r.some(x => x.side === 'debitor') ? 'creditor' : 'debitor', path: '' }])}>Add folder</button>
+        <button type="button" className="btn btn-primary btn-sm" disabled={saved} onClick={() => saveSettings({ ...data.settings, invoiceFolders: rows.filter(r => r.path.trim()) })}>{saved ? 'Saved' : 'Save folders'}</button>
       </div>
     </section>
   );

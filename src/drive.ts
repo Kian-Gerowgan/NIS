@@ -189,7 +189,7 @@ export async function resolveFolder(path: string): Promise<string> {
   for (const name of pathParts(path)) {
     const q = `name='${esc(name)}' and '${parent}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`;
     const j = await (await readCall(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=2&spaces=drive`)).json();
-    if (!j.files?.length) throw new Error(`Folder “${name}” not found in Google Drive (path: ${path}).`);
+    if (!j.files?.length) throw new Error(`Folder ï¿½${name}ï¿½ not found in Google Drive (path: ${path}).`);
     parent = j.files[0].id;
   }
   return parent;
@@ -206,6 +206,26 @@ export async function listFolder(folderId: string): Promise<FolderFile[]> {
     out.push(...(j.files || []));
     page = j.nextPageToken || '';
   } while (page);
+  return out;
+}
+
+/** Folders directly inside a Drive folder. */
+export async function listSubfolders(folderId: string): Promise<{ id: string; name: string }[]> {
+  const out: { id: string; name: string }[] = [];
+  let page = '';
+  do {
+    const q = `'${folderId}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`;
+    const j = await (await readCall(`${API}/files?q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name)&pageSize=200&spaces=drive${page ? `&pageToken=${page}` : ''}`)).json();
+    out.push(...(j.files || []));
+    page = j.nextPageToken || '';
+  } while (page);
+  return out;
+}
+
+/** Every file in a Drive folder and its subfolders (three levels deep), with the subfolders it lies in. */
+export async function listFolderDeep(folderId: string, sub: string[] = []): Promise<(FolderFile & { sub: string[] })[]> {
+  const out = (await listFolder(folderId)).map(f => ({ ...f, sub }));
+  if (sub.length < 3) for (const d of await listSubfolders(folderId)) out.push(...await listFolderDeep(d.id, [...sub, d.name]));
   return out;
 }
 

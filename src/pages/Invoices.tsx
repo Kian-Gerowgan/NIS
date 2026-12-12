@@ -5,6 +5,8 @@ import type { Currency, InvoicePayment, InvoiceRecord } from '../types';
 import { Empty, Icon } from '../ui';
 import { convert, settleCur } from '../finance';
 import { money, parseAmount, today, uid } from '../util';
+import { InvoiceFetchPanel, driveFileUrl } from './InvoiceFetchPanel';
+import type { Page } from '../App';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (iso?: string) => (iso ? `${iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}` : '—');
@@ -43,7 +45,7 @@ const PILL: Record<Status, string> = {
 const TH = 'px-3 py-2.5 font-semibold whitespace-nowrap';
 const TD = 'px-3 py-2 border-t border-line2 whitespace-nowrap';
 
-export function Invoices() {
+export function Invoices({ go }: { go: (p: Page) => void }) {
   const { data, saveItem, deleteItems } = useStore();
   const all = data.invoiceBook || [];
   const cur = settleCur(data);
@@ -54,6 +56,7 @@ export function Invoices() {
   const [q, setQ] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
   const [draft, setDraft] = useState<InvoiceRecord | null>(null);
+  const [fetching, setFetching] = useState(false);
 
   const ofSide = all.filter(i => (side === 'all' || i.side === side) && (year === 'all' || i.date.startsWith(year)));
   const parties = [...new Set(ofSide.map(i => i.party))].sort((a, b) => a.localeCompare(b));
@@ -109,9 +112,12 @@ export function Invoices() {
             <option value="all">All years</option>
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
+          <button type="button" className="btn btn-ghost" aria-expanded={fetching} onClick={() => setFetching(v => !v)}>Fetch from Drive</button>
           <button type="button" className="btn btn-ghost" onClick={add}>{Icon.plus}Add invoice</button>
         </div>
       </div>
+
+      {fetching && <InvoiceFetchPanel go={go} />}
 
       {draft && (
         <Editor i={draft} set={setDraft} isNew={!all.some(x => x.id === draft.id)} onCancel={() => setDraft(null)}
@@ -238,7 +244,10 @@ function Editor({ i, set, isNew, onSave, onCancel, onDelete }: { i: InvoiceRecor
   const ok = i.party.trim() && i.date;
   return (
     <section className="bg-card border border-line rounded-xl p-4 flex flex-col gap-4">
-      <h2 className="m-0 text-sm font-semibold">{isNew ? 'New invoice' : `Invoice ${i.number}`}</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="m-0 text-sm font-semibold">{isNew ? 'New invoice' : `Invoice ${i.number}`}</h2>
+        {i.sourceFileId && <a href={driveFileUrl(i.sourceFileId)} target="_blank" rel="noopener noreferrer" className="text-[13px] text-note underline underline-offset-2">Open the file in Drive</a>}
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <label className="label">Side
           <select className="input" value={i.side} onChange={e => set({ ...i, side: e.target.value as InvoiceRecord['side'] })}>
