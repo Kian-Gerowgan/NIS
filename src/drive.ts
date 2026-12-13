@@ -209,9 +209,11 @@ async function readCall(url: string) {
   return res;
 }
 
+/** A path as pasted: Windows' "Copy as path" puts it in quotation marks. */
+const clean = (path: string) => path.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
 /** Splits a folder path as you see it on the PC ("G:\My Drive\A\B") or in Drive ("My Drive/A/B") into its folder names. */
 export function pathParts(path: string): string[] {
-  const parts = path.replace(/^[A-Za-z]:/, '').split(/[\\/]+/).map(s => s.trim()).filter(Boolean);
+  const parts = clean(path).replace(/^[A-Za-z]:/, '').split(/[\\/]+/).map(s => s.trim()).filter(Boolean);
   if (parts[0] && /^(my drive|meine ablage)$/i.test(parts[0])) parts.shift();
   return parts;
 }
@@ -222,7 +224,7 @@ export async function resolveFolder(path: string): Promise<string> {
   for (const name of pathParts(path)) {
     const q = `name='${esc(name)}' and '${parent}' in parents and mimeType='${FOLDER_MIME}' and trashed=false`;
     const j = await (await readCall(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id)&pageSize=2&spaces=drive`)).json();
-    if (!j.files?.length) throw new Error(`Folder �${name}� not found in Google Drive (path: ${path}).`);
+    if (!j.files?.length) throw new Error(`Folder “${name}” not found in Google Drive (path: ${clean(path)}).`);
     parent = j.files[0].id;
   }
   return parent;
