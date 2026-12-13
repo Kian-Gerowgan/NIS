@@ -64,7 +64,7 @@ const NAV_DEFAULT = 240;
 const nexusDefault = () => Math.max(300, Math.min(400, Math.round(window.innerWidth * 0.24)));
 
 type NavItem = { p: Page; label: string; icon: JSX.Element; hint?: string };
-/** The app's structure: the overview, then the company, then what is yours, then the books both are kept in. */
+/** The app's structure: the overview, then the company, then the books (the company's or shared), then what is yours, then setting up. */
 const NAV_GROUPS: { title?: string; tone?: string; items: NavItem[] }[] = [
   { items: [{ p: 'overview', label: 'Overview', icon: Icon.home }] },
   { title: 'COMPANY · NEXIUM', tone: 'text-biz-text', items: [
@@ -77,25 +77,28 @@ const NAV_GROUPS: { title?: string; tone?: string; items: NavItem[] }[] = [
     { p: 'accounts', label: 'Accounts', icon: Icon.bank, hint: 'Bank balances' },
     { p: 'ask', label: 'Ask NEXUS-01', icon: Icon.chat, hint: 'Questions answered for the meeting' },
   ] },
+  { title: 'BOOKS', items: [
+    { p: 'transactions', label: 'Transactions', icon: Icon.list, hint: 'Everything from the bank statements' },
+    { p: 'review', label: 'Review', icon: Icon.review, hint: 'Sort into business / private' },
+    { p: 'agreements', label: 'Agreements', icon: Icon.contract, hint: 'Recurring arrangements without invoices' },
+    { p: 'documents', label: 'Documents', icon: Icon.contract, hint: 'Important papers and their expiry dates' },
+  ] },
   { title: 'YOU', tone: 'text-earn', items: [
     { p: 'income', label: 'Income', icon: Icon.coins, hint: 'Commissions and fixed monthly income' },
     { p: 'settlement', label: 'Settlement', icon: Icon.scale, hint: 'Your account with Nexium' },
     { p: 'spending', label: 'Private spending', icon: Icon.list, hint: 'What you spent privately, per month and payee' },
   ] },
-  { title: 'BOOKS', items: [
-    { p: 'transactions', label: 'Transactions', icon: Icon.list, hint: 'Everything from the bank statements' },
-    { p: 'review', label: 'Review', icon: Icon.review, hint: 'Sort into business / private' },
-    { p: 'agreements', label: 'Agreements', icon: Icon.contract, hint: 'Recurring arrangements without invoices' },
+  // Setting up, last and without a heading: a line separates it from the sections above.
+  { items: [
     { p: 'import', label: 'Import', icon: Icon.upload, hint: 'Statements and the Excel list' },
-    { p: 'documents', label: 'Documents', icon: Icon.contract, hint: 'Important papers and their expiry dates' },
     { p: 'settings', label: 'Settings', icon: Icon.gear, hint: 'Google Drive, exchange rates, backup' },
   ] },
 ];
 const MOBILE_TABS: NavItem[] = [
   { p: 'overview', label: 'Overview', icon: Icon.home },
   { p: 'earnings', label: 'Company', icon: Icon.folder },
-  { p: 'income', label: 'You', icon: Icon.coins },
   { p: 'transactions', label: 'Books', icon: Icon.list },
+  { p: 'income', label: 'You', icon: Icon.coins },
   { p: 'more', label: 'More', icon: Icon.menu },
 ];
 const MORE_PAGES: Page[] = ['news', 'ask', 'invoices', 'margin', 'budgets', 'cashflow', 'accounts', 'settlement', 'spending', 'review', 'agreements', 'import', 'documents', 'settings'];
@@ -190,6 +193,7 @@ export function App() {
         </div>
         {groups.map((g, gi) => (
           <div key={gi} className="flex flex-col gap-0.5">
+            {!g.title && gi > 0 && <div className={compact ? 'my-2 mx-2 border-t border-line' : 'mt-4 mb-2 mx-3 border-t border-line'} aria-hidden="true" />}
             {g.title && (compact ? <div className="my-2 mx-2 border-t border-line" aria-hidden="true" /> : <button type="button" onClick={() => toggleGroup(g.title!)} aria-expanded={!folded.includes(g.title)}
               className={`mt-4 mb-1 px-3 flex items-center justify-between text-[12px] font-semibold ${g.tone || 'text-muted'} tracking-wider hover:text-ink text-left rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-nfi`}>
               {g.title}
