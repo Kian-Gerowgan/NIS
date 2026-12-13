@@ -202,7 +202,7 @@ export function App() {
             {g.items.filter(n => compact || !g.title || !folded.includes(g.title) || n.p === page).map(n => (
               <div key={n.p} className="flex flex-col gap-0.5">
                 <a href={`#${n.p}`} onClick={() => window.scrollTo(0, 0)} title={compact ? n.label : n.hint} aria-label={compact ? n.label : undefined}
-                  className={`relative flex items-center gap-2.5 py-2 rounded-lg ${compact ? 'justify-center px-0' : 'justify-between px-3'} no-underline border-l-2 ${page === n.p && !sub.length ? 'bg-sel text-ink font-semibold border-nfi !rounded-l-none' : page === n.p ? 'text-ink font-semibold border-transparent' : 'text-muted hover:text-ink border-transparent'}`}>
+                  className={`relative flex items-center gap-2.5 py-2 rounded-lg ${compact ? 'justify-center px-0' : 'justify-between px-3'} no-underline border-l-2 ${page === n.p && !sub.length ? 'bg-sel text-ink font-semibold border-nfi !rounded-l-none' : page === n.p ? 'text-ink font-semibold border-transparent' : n.p === 'ask' ? 'text-nx-text hover:text-ink border-transparent' : 'text-muted hover:text-ink border-transparent'} ${n.p === 'ask' ? '!text-nx-text' : ''}`}>
                   <span className="flex items-center gap-2.5">{n.icon}{!compact && n.label}</span>
                   {n.p === 'review' && open > 0 && (compact
                     ? <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-ink" aria-label={`${open} to review`} />
