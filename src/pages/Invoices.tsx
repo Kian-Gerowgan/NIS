@@ -78,6 +78,12 @@ export function Invoices() {
   const t = totals(live), tOut = totals(live.filter(i => i.side === 'debitor')), tIn = totals(live.filter(i => i.side === 'creditor'));
   const isAll = side === 'all';
   const isDeb = side === 'debitor';
+  const editor = draft && (
+    <Editor i={draft} set={setDraft} isNew={!all.some(x => x.id === draft.id)} onCancel={() => setDraft(null)}
+      onSave={() => { saveItem('invoiceBook', { ...draft, party: draft.party.trim(), number: draft.number.trim() }); setDraft(null); }}
+      onDelete={async () => { if (await ask(`Delete invoice ${draft.number || ''}?`)) { deleteItems('invoiceBook', [draft.id]); setDraft(null); } }} />
+  );
+  const inList = !!draft && rows.some(r => r.id === draft.id);
   const add = () => setDraft({ id: uid('inv'), side: isAll ? 'debitor' : side, party: party || '', date: today(), number: '', currency: 'USD', gross: 0 });
   const seg = (on: boolean) => `h-8 px-3 rounded-md text-[13px] font-semibold ${on ? 'bg-white/10 text-ink' : 'text-muted'}`;
   // One figure with its label above and a line of context below. 'warn' marks money that is still outstanding.
@@ -114,11 +120,8 @@ export function Invoices() {
         </div>
       </div>
 
-      {draft && (
-        <Editor i={draft} set={setDraft} isNew={!all.some(x => x.id === draft.id)} onCancel={() => setDraft(null)}
-          onSave={() => { saveItem('invoiceBook', { ...draft, party: draft.party.trim(), number: draft.number.trim() }); setDraft(null); }}
-          onDelete={async () => { if (await ask(`Delete invoice ${draft.number || ''}?`)) { deleteItems('invoiceBook', [draft.id]); setDraft(null); } }} />
-      )}
+      {/* A new invoice (or one the filters hide) is edited up here; an invoice in the list opens right below its line. */}
+      {draft && !inList && editor}
 
       {all.length === 0 && !draft && <Empty title="No invoices yet">Add an invoice to start your list.</Empty>}
 
@@ -160,7 +163,7 @@ export function Invoices() {
           </div>
 
           <section className="bg-card border border-line rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto [container-type:inline-size]">
               <table className="w-full min-w-[980px] border-collapse text-[13px] tnum">
                 <thead><tr className="text-xs text-note text-right">
                   <th className={`${TH} text-left`}>{isAll ? 'Customer / supplier' : isDeb ? 'Customer' : 'Supplier'}</th><th className={`${TH} text-left w-[1%] !pr-8`}>Invoice</th><th className={`${TH} text-left w-[1%] !pr-8`}><span className="relative right-8">Invoice date</span></th><th className={`${TH} text-left w-[1%]`}><span className="relative right-5">{isAll ? 'Received / paid on' : isDeb ? 'Received on' : 'Transferred on'}</span></th>
@@ -174,7 +177,7 @@ export function Invoices() {
                     const dim = `${i.cancelled || i.proforma ? 'opacity-50' : ''} ${isAll && i.side === 'debitor' ? 'bg-biz-row' : ''}`;
                     return (
                       <Fragment key={i.id}>
-                        <tr className={`text-right cursor-pointer hover:bg-white/[.03] ${dim}`} onClick={() => setDraft(i)} title="Edit this invoice">
+                        <tr className={`text-right cursor-pointer hover:bg-white/[.03] ${dim} ${draft?.id === i.id ? '!bg-sel !opacity-100' : ''}`} onClick={() => setDraft(draft?.id === i.id ? null : i)} title={draft?.id === i.id ? 'Close the details' : 'Edit this invoice'} aria-expanded={draft?.id === i.id}>
                           <td className={`${TD} text-left`}>{isAll && <span className={`inline-block w-9 mr-2 text-[12px] font-semibold uppercase ${i.side === 'debitor' ? 'text-biz-text' : 'text-note'}`}>{i.side === 'debitor' ? 'Out' : 'In'}</span>}<span title={i.party} className={`inline-block max-w-[15rem] truncate align-bottom font-semibold ${isAll && i.side === 'debitor' ? 'text-biz-strong' : ''}`}>{i.party}</span>{i.country && <span className="text-note"> · {i.country}</span>}</td>
                           <td className={`${TD} text-left !pr-8`}><span title={i.number} className="inline-block max-w-[5.5rem] truncate align-bottom">{i.number || '—'}</span></td>
                           <td className={`${TD} text-left !pr-8`}><span className="relative right-8">{day(i.date)}</span></td>
@@ -194,6 +197,11 @@ export function Invoices() {
                           </tr>
                         ))}
                         {i.comment && <tr className={`text-xs text-note ${dim}`}><td colSpan={8} className="pl-8 pr-3 pb-2 text-left whitespace-normal">{i.comment}</td></tr>}
+                        {draft?.id === i.id && (
+                          <tr><td colSpan={8} className="p-0 text-left whitespace-normal font-normal">
+                            <div className="sticky left-0 w-[100cqw] max-w-full my-2 rounded-xl border border-nfi/60 border-l-4 bg-sel shadow-lg shadow-black/30 [&>section]:!bg-transparent [&>section]:!border-0">{editor}</div>
+                          </td></tr>
+                        )}
                       </Fragment>
                     );
                   })}
