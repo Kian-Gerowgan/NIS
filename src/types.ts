@@ -250,6 +250,25 @@ export interface Invoice {
   done?: boolean;
 }
 
+/** A payment made for someone else (a partner, a friend, another company) that is to come back. Kept by hand;
+ *  it changes neither the company's revenue and costs nor the owner's earnings. */
+export interface ThirdPartyPayment {
+  id: string;
+  /** For whom the payment was made. */
+  forWhom: string;
+  /** The company or person the money went to. */
+  paidTo: string;
+  amount: number;
+  currency: Currency;
+  /** Transfer date, YYYY-MM-DD. */
+  date: string;
+  settled?: boolean;
+  /** When it came back, and how much (in the payment's currency); less than the amount means part settled. */
+  settledDate?: string;
+  settledAmount?: number;
+  note?: string;
+}
+
 /** What a news entry is about: an existing project, new business, sourcing, or the company in general. */
 export type NewsCat = 'project' | 'new' | 'sourcing' | 'company';
 /** An entry of the News room: short news about the company. source is empty for entries written by hand. */
@@ -389,6 +408,8 @@ export interface Data {
   asks?: AskItem[];
   /** Entries of the News room. */
   news?: NewsItem[];
+  /** Payments made for others (page "Third parties"). */
+  thirdParty?: ThirdPartyPayment[];
   settings: Settings;
   /** Tombstones: id → date deleted, so a device with an old copy can't bring deleted items back. */
   deleted: Record<string, string>;

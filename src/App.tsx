@@ -13,6 +13,7 @@ import { Budgets } from './pages/Budgets';
 import { Margin } from './pages/Margin';
 import { Ask } from './pages/Ask';
 import { News } from './pages/News';
+import { ThirdParties } from './pages/ThirdParties';
 import { Invoices } from './pages/Invoices';
 import { Agreements } from './pages/Agreements';
 import { Documents } from './pages/Documents';
@@ -26,8 +27,8 @@ import { NexusPanel } from './Nexus';
 import { FetchData } from './pages/FetchData';
 import { hasReadToken, signInRead } from './drive';
 
-export type Page = 'overview' | 'transactions' | 'invoices' | 'agreements' | 'review' | 'earnings' | 'income' | 'spending' | 'settlement' | 'import' | 'accounts' | 'cashflow' | 'budgets' | 'margin' | 'ask' | 'news' | 'documents' | 'settings' | 'more';
-const PAGES: Page[] = ['overview', 'transactions', 'invoices', 'agreements', 'review', 'earnings', 'income', 'spending', 'settlement', 'import', 'accounts', 'cashflow', 'budgets', 'margin', 'ask', 'news', 'documents', 'settings', 'more'];
+export type Page = 'overview' | 'transactions' | 'invoices' | 'agreements' | 'review' | 'earnings' | 'income' | 'spending' | 'settlement' | 'import' | 'accounts' | 'cashflow' | 'budgets' | 'margin' | 'ask' | 'news' | 'documents' | 'thirdparties' | 'settings' | 'more';
+const PAGES: Page[] = ['overview', 'transactions', 'invoices', 'agreements', 'review', 'earnings', 'income', 'spending', 'settlement', 'import', 'accounts', 'cashflow', 'budgets', 'margin', 'ask', 'news', 'documents', 'thirdparties', 'settings', 'more'];
 // Pages that moved: old links keep working.
 const MOVED: Record<string, Page> = { reports: 'cashflow' };
 // The hash is the page, optionally followed by a subpage path: #earnings/<project>/<section>.
@@ -82,6 +83,7 @@ const NAV_GROUPS: { title?: string; tone?: string; items: NavItem[] }[] = [
     { p: 'review', label: 'Review', icon: Icon.review, hint: 'Sort into business / private' },
     { p: 'agreements', label: 'Agreements', icon: Icon.contract, hint: 'Recurring arrangements without invoices' },
     { p: 'documents', label: 'Documents', icon: Icon.contract, hint: 'Important papers and their expiry dates' },
+    { p: 'thirdparties', label: 'Third parties', icon: Icon.handoff, hint: '3rd party payments: what you paid for others and what came back' },
   ] },
   { title: 'YOU', tone: 'text-earn', items: [
     { p: 'income', label: 'Income', icon: Icon.coins, hint: 'Commissions and fixed monthly income' },
@@ -101,7 +103,7 @@ const MOBILE_TABS: NavItem[] = [
   { p: 'income', label: 'You', icon: Icon.coins },
   { p: 'more', label: 'More', icon: Icon.menu },
 ];
-const MORE_PAGES: Page[] = ['news', 'ask', 'invoices', 'margin', 'budgets', 'cashflow', 'accounts', 'settlement', 'spending', 'review', 'agreements', 'import', 'documents', 'settings'];
+const MORE_PAGES: Page[] = ['news', 'ask', 'invoices', 'margin', 'budgets', 'cashflow', 'accounts', 'settlement', 'spending', 'review', 'agreements', 'documents', 'thirdparties', 'import', 'settings'];
 
 export function App() {
   const { data, sync } = useStore();
@@ -299,6 +301,7 @@ export function App() {
           {page === 'invoices' && <Invoices />}
           {page === 'agreements' && <Agreements />}
           {page === 'documents' && <Documents />}
+          {page === 'thirdparties' && <ThirdParties />}
           {page === 'margin' && <Margin />}
           {page === 'ask' && <Ask />}
           {page === 'news' && <News />}

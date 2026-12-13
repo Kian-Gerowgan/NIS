@@ -182,6 +182,7 @@ select.in-panel option { text-align: left; }
 .kpi-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
 @container (min-width: 24rem) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
 @container (min-width: 50rem) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
+@container (min-width: 36rem) { .kpi-grid.kpi-3 { grid-template-columns: repeat(3, 1fr); } }
 
 /* The handle between a side panel and the page. It takes no room of its own: a 7px grab area over the panel's border. */
 .resizer { position: sticky; top: 2.75rem; z-index: 20; flex: none; width: 7px; margin: 0 -4px 0 -3px; height: calc(100vh - 2.75rem); cursor: col-resize; touch-action: none; }
