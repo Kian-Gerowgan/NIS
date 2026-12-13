@@ -329,6 +329,8 @@ export interface Settings {
   statementFolders?: StatementFolder[];
   /** Drive files checked by "Fetch statements" that had nothing new (not looked at again). */
   seenFiles?: string[];
+  /** The set of statement readers seenFiles was built with; after a new reader the list starts again. */
+  readers?: number;
   /** Google Drive folders the "Fetch invoices" button reads; subfolders are included. */
   invoiceFolders?: InvoiceFolder[];
   /** Drive files set aside in "Fetch invoices" (not an invoice, or not wanted): not proposed again. */

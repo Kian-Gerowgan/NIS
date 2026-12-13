@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { downloadForRead, hasReadToken, listFolderDeep, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
-import { alreadyImported, latestBalances, planFetch, statementFor, toTxs, type Plan, type SourceFile, seenKey } from '../fetch';
+import { alreadyImported, latestBalances, planFetch, statementFor, toTxs, type Plan, type SourceFile, seenKey, READERS } from '../fetch';
 import { loadFile } from '../importers';
 import { longDate } from '../util';
 import type { Account } from '../types';
@@ -30,21 +30,24 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
       const updated = [...folders];
       // Subfolders are read too, so one folder that holds a folder per bank is enough. A file reached twice counts once.
       const taken = new Set<string>();
+      // After a new reader the remembered files get a second look.
+      const seenBefore = data.settings.readers === READERS ? data.settings.seenFiles || [] : [];
+      const known = { ...data, settings: { ...data.settings, seenFiles: seenBefore } };
       for (let i = 0; i < updated.length; i++) {
         const f = updated[i];
-        setBusy(`Looking in ${f.bank} folder…`);
+        setBusy('Looking for bank statements…');
         if (!f.folderId) { updated[i] = { ...f, folderId: await resolveFolder(f.path) }; }
         for (const x of await listFolderDeep(updated[i].folderId!)) {
           if (!STATEMENT_FILE.test(x.name) || taken.has(x.id)) continue;
           taken.add(x.id);
-          if (alreadyImported(data, x)) { skipped++; continue; }
+          if (alreadyImported(known, x)) { skipped++; continue; }
           files.push({ id: x.id, name: x.name, bank: f.bank, modifiedTime: x.modifiedTime, folder: x.sub.join(' › ') });
         }
       }
       if (updated.some((f, i) => f.folderId !== folders[i].folderId)) saveSettings({ ...data.settings, statementFolders: updated });
       const items: { file: SourceFile; loaded?: Awaited<ReturnType<typeof loadFile>>; error?: string }[] = [];
       for (let i = 0; i < files.length; i++) {
-        setBusy(`Reading ${i + 1} of ${files.length}: ${files[i].name}`);
+        setBusy(`Reading bank statements · ${i + 1} of ${files.length} · ${files[i].name}`);
         try {
           const blob = await downloadForRead(files[i].id);
           const loaded = await loadFile(new File([blob], files[i].name, { type: blob.type }));
@@ -57,7 +60,7 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
       // because "nothing new" can mean "already in another file of this run".
       const waiting = r.plans.some(p => p.status === 'new');
       const done = r.plans.filter(p => p.status === 'unrecognised' || (p.status === 'nothing-new' && !waiting)).map(p => seenKey(p.file));
-      if (done.length) saveSettings({ ...data.settings, statementFolders: updated, seenFiles: [...new Set([...(data.settings.seenFiles || []), ...done])] });
+      if (done.length || data.settings.readers !== READERS) saveSettings({ ...data.settings, statementFolders: updated, readers: READERS, seenFiles: [...new Set([...seenBefore, ...done])] });
       setResult({ ...r, skipped });
       setChosen(new Set(r.plans.filter(p => p.status === 'new' || p.status === 'balance').map(p => p.file.id)));
     } catch (e: any) {

@@ -32,7 +32,7 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
       const updated = [...folders];
       for (let i = 0; i < updated.length; i++) {
         const f = updated[i];
-        setBusy(`Looking in the ${f.side} folder…`);
+        setBusy(`Looking for ${f.side} invoices…`);
         if (!f.folderId) updated[i] = { ...f, folderId: await resolveFolder(f.path) };
         for (const x of await listFolderDeep(updated[i].folderId!)) if (INVOICE_FILE.test(x.name)) files.push({ id: x.id, name: x.name, side: f.side, sub: x.sub });
       }
@@ -43,7 +43,7 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
       const out: Proposal[] = [];
       for (let i = 0; i < fresh.length; i++) {
         const f = fresh[i][0];
-        setBusy(`Reading ${i + 1} of ${fresh.length}: ${f.name}`);
+        setBusy(`Reading invoices · ${i + 1} of ${fresh.length} · ${f.name}`);
         if (!canRead(f.name)) { out.push(propose(data, fresh[i], undefined, 'Picture · fill in by hand')); continue; }
         try {
           const blob = await downloadForRead(f.id);
