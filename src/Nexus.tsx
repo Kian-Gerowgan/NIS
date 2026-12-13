@@ -450,7 +450,7 @@ ${pageData.text}
 
   return (
     <aside aria-label="NEXUS-01" hidden={!open} style={{ '--nxw': `${width}px` } as React.CSSProperties}
-      className={`${open ? 'flex' : 'hidden'} flex-col bg-bg z-50 fixed inset-0 md:z-auto md:w-[var(--nxw)] md:flex-none md:border-l md:border-nx/40 md:sticky md:inset-auto md:top-11 md:h-[calc(100vh-2.75rem)]`}>
+      className={`${open ? 'flex' : 'hidden'} flex-col bg-bg z-50 fixed inset-0 md:z-auto md:w-[var(--nxw)] md:flex-none md:border-l md:border-nx/40 md:sticky md:inset-auto md:top-[calc(2.75rem+var(--pv,0px))] md:h-[calc(100vh-2.75rem-var(--pv,0px))]`}>
       <div className="relative flex-none overflow-hidden border-b border-line safe-top bg-black">
         <NexusFigure active={open} busy={busy} />
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'linear-gradient(to bottom, rgb(var(--bg) / .12), rgb(var(--bg) / 0) 45%, rgb(var(--bg) / .55) 80%, rgb(var(--bg) / .95) 100%)' }} />

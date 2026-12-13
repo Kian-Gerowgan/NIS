@@ -160,16 +160,16 @@ export function App() {
   );
 
   return (
-    <div className="min-h-full flex flex-col">
+    <div className="min-h-full flex flex-col" style={{ ['--pv' as any]: import.meta.env.DEV ? '30px' : '0px' }}>
       {/* Only in the preview on the developer's computer, never in the published app. */}
       {import.meta.env.DEV && (
-        <div role="note" className="flex-none px-4 py-1.5 bg-warn/15 border-b border-warn/40 text-warn text-[13px] font-semibold text-center">
+        <div role="note" className="sticky top-0 z-[45] flex-none h-[30px] px-4 flex items-center justify-center gap-1 overflow-hidden whitespace-nowrap bg-[#2b2413] border-b border-warn/40 text-warn text-[13px] font-semibold">
           Preview · test copy · not your live data
-          <span className="font-normal text-warn/90"> · figures here are old and nothing is saved to Google Drive</span>
+          <span className="font-normal text-warn/90 truncate">· figures here are old and nothing is saved to Google Drive</span>
         </div>
       )}
       {/* Suite bar: Nexium Intelligence Suite, its apps, and NEXUS-01 */}
-      <header className="hidden md:flex sticky top-0 z-40 h-11 flex-none items-center justify-between px-4 bg-bg border-b border-line">
+      <header className="hidden md:flex sticky top-[var(--pv)] z-40 h-11 flex-none items-center justify-between px-4 bg-bg border-b border-line">
         <div className="flex items-center gap-1.5">
           <span className="w-6 h-6 rounded-md bg-ink text-bg flex items-center justify-center font-bold text-xs">N</span>
           <span className="ml-1.5 mr-3 text-[12px] font-semibold tracking-[.18em] text-muted" title="Nexium Intelligence Suite">NIS</span>
@@ -180,7 +180,7 @@ export function App() {
       </header>
       <div className="flex-1 flex min-w-0">
       {/* Desktop sidebar */}
-      <nav aria-label="Main" style={{ width: compact ? 60 : navW }} className={`hidden md:flex flex-none flex-col gap-1 py-5 bg-bg border-r border-line sticky top-11 h-[calc(100vh-2.75rem)] overflow-y-auto overflow-x-hidden ${compact ? 'px-2 items-stretch' : 'px-4'}`}>
+      <nav aria-label="Main" style={{ width: compact ? 60 : navW }} className={`hidden md:flex flex-none flex-col gap-1 py-5 bg-bg border-r border-line sticky top-[calc(2.75rem+var(--pv))] h-[calc(100vh-2.75rem-var(--pv))] overflow-y-auto overflow-x-hidden ${compact ? 'px-2 items-stretch' : 'px-4'}`}>
         <div className={`flex gap-2 pb-4 mb-2 border-b border-line ${compact ? 'flex-col items-center' : 'items-start'}`}>
           {compact ? <NfiLogo emblem className="block w-9 h-auto mt-1" /> : <NfiLogo className="block flex-1 min-w-0 h-auto" />}
           <button type="button" onClick={() => setCompact(v => !v)} aria-pressed={compact} aria-label={compact ? 'Show the full menu' : 'Shrink the menu to icons'} title={compact ? 'Show the full menu' : 'Shrink the menu to icons'}
@@ -258,7 +258,7 @@ export function App() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile header */}
-        <header className="md:hidden sticky top-0 z-30 bg-bg/95 backdrop-blur safe-top">
+        <header className="md:hidden sticky top-[var(--pv)] z-30 bg-bg/95 backdrop-blur safe-top">
           <div className="flex items-center justify-between px-4 h-12">
             <span className="font-bold tracking-wide"><span className="text-[12px] font-semibold tracking-[.18em] text-muted mr-2">NIS</span><span className="text-nfi">NFI</span></span>
             <div className="flex items-center gap-1">
