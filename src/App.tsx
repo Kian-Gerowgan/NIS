@@ -45,6 +45,9 @@ class PageGuard extends Component<{ children: ReactNode }, { error: string | nul
   }
 }
 
+/** How a bank is written out in the menu; any other bank keeps the name it has in the data. */
+const BANK_NAMES: Record<string, string> = { nbd: 'Emirates NBD', ubl: 'UBL · United Bank Limited', wio: 'Wio' };
+
 export type Page = 'overview' | 'transactions' | 'invoices' | 'agreements' | 'review' | 'earnings' | 'income' | 'spending' | 'settlement' | 'import' | 'accounts' | 'cashflow' | 'budgets' | 'margin' | 'ask' | 'news' | 'documents' | 'thirdparties' | 'settings' | 'more';
 const PAGES: Page[] = ['overview', 'transactions', 'invoices', 'agreements', 'review', 'earnings', 'income', 'spending', 'settlement', 'import', 'accounts', 'cashflow', 'budgets', 'margin', 'ask', 'news', 'documents', 'thirdparties', 'settings', 'more'];
 // Pages that moved: old links keep working.
@@ -146,6 +149,16 @@ export function App() {
   const [foldedPr, setFoldedPr] = useState<string | null>(null);
   const open = data.transactions.filter(t => t.type === 'U' && !t.internal).length;
   const balances = data.accounts.filter(a => a.balance != null && !a.closed);
+  // The open accounts per bank, in the order the banks first appear, for the balances in the menu.
+  const bankGroups = data.accounts.filter(a => !a.closed).reduce<{ key: string; label: string; date?: string; accounts: typeof data.accounts }[]>((gs, a) => {
+    const key = (a.bank || (a.name.endsWith(a.currency) ? a.name.slice(0, -a.currency.length) : a.name)).trim();
+    let g = gs.find(x => x.key.toLowerCase() === key.toLowerCase());
+    if (!g) gs.push(g = { key, label: BANK_NAMES[key.toLowerCase()] || key, accounts: [] });
+    g.accounts.push(a);
+    if (a.balance != null && a.balanceDate && (!g.date || a.balanceDate > g.date)) g.date = a.balanceDate;
+    return gs;
+  }, []);
+  const fullDate = (iso: string) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
   const total = balances.reduce((s, a) => s + toAed(a.balance!, a.currency, data.settings.rates), 0);
   const syncDot = sync.status === 'idle' ? 'bg-pos' : sync.status === 'error' || sync.status === 'needs-auth' ? 'bg-danger' : sync.status === 'off' ? 'bg-dash' : 'bg-priv-text';
   const syncText = sync.status === 'off' ? 'Not synced' : sync.status === 'idle' ? (sync.pending ? 'Saving…' : 'Synced') : sync.status === 'syncing' ? 'Syncing…' : sync.status === 'needs-auth' ? 'Sign in to sync' : sync.status === 'offline' ? 'Offline' : 'Sync problem';
@@ -259,13 +272,22 @@ export function App() {
         ))}
         {balances.length > 0 && !compact && (
           <>
-            <div className="mt-6 px-3 text-xs font-semibold text-muted tracking-wide">BALANCES</div>
-            {data.accounts.filter(a => !a.closed).map(a => (
-              <div key={a.id} className="flex flex-col gap-0.5 px-3 py-2">
-                <span className="text-[13px] text-muted">{a.name}</span>
-                {a.balance != null
-                  ? <><span className="text-[15px] font-semibold tnum">{money(a.balance)} {a.currency}</span><span className="text-xs font-medium text-priv-strong">as of {a.balanceDate ? `${shortDate(a.balanceDate)} ${a.balanceDate.slice(0, 4)}` : '—'}</span></>
-                  : <span className="text-[13px] text-soft">{a.kind === 'card' ? `Draws from ${data.accounts.find(x => x.id === a.fundingAccountId)?.name || 'bank'}` : '—'}</span>}
+            <div className="mt-5 mx-3 border-t border-line" />
+            <div className="mt-5 px-3 text-xs font-semibold text-muted tracking-wide">BALANCES</div>
+            {bankGroups.map(g => (
+              <div key={g.key} className="px-3 pt-3 pb-1 flex flex-col gap-1">
+                <div className="flex flex-col">
+                  <span className="text-[13px] font-semibold text-ink leading-snug">{g.label}</span>
+                  {g.date && <span className="text-xs text-note">as of {fullDate(g.date)}</span>}
+                </div>
+                {g.accounts.map(a => (
+                  <div key={a.id} className="flex items-baseline justify-between gap-2" title={a.name}>
+                    <span className="text-xs text-muted">{a.kind === 'card' && a.balance == null ? 'Card' : a.currency}</span>
+                    {a.balance != null
+                      ? <span className="text-right"><span className="text-sm font-semibold tnum">{money(a.balance)}</span>{a.balanceDate && a.balanceDate !== g.date && <span className="block text-[11px] text-note">as of {fullDate(a.balanceDate)}</span>}</span>
+                      : <span className="text-xs text-soft text-right">{a.kind === 'card' ? `Draws from ${data.accounts.find(x => x.id === a.fundingAccountId)?.name || 'bank'}` : '—'}</span>}
+                  </div>
+                ))}
               </div>
             ))}
             <div className="mx-3 mt-2 pt-3 border-t border-line flex flex-col gap-0.5">
