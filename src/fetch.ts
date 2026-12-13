@@ -6,7 +6,9 @@ import { typeFor } from './classify';
 import type { Draft, Loaded } from './importers';
 import { uid } from './util';
 
-export interface SourceFile { id: string; name: string; bank: string; }
+export interface SourceFile { id: string; name: string; bank: string; modifiedTime?: string; /** The subfolders the file lies in. */ folder?: string; }
+/** How a file that needs no second look is remembered: with its change date, so an edited file is read again. */
+export const seenKey = (f: { id: string; modifiedTime?: string }) => (f.modifiedTime ? `${f.id}@${f.modifiedTime}` : f.id);
 export type PlanStatus = 'new' | 'balance' | 'nothing-new' | 'unrecognised' | 'error';
 export interface Plan {
   file: SourceFile;
@@ -19,8 +21,9 @@ export interface Plan {
 }
 
 /** Statement files already imported: fetched before (same Drive file) or uploaded by hand under the same name. */
-export function alreadyImported(d: Data, f: { id: string; name: string }) {
-  return (d.settings.seenFiles || []).includes(f.id) || d.statements.some(s => s.sourceFileId === f.id || (!s.sourceFileId && s.name === f.name));
+export function alreadyImported(d: Data, f: { id: string; name: string; modifiedTime?: string }) {
+  const seen = d.settings.seenFiles || [];
+  return seen.includes(f.id) || seen.includes(seenKey(f)) || d.statements.some(s => s.sourceFileId === f.id || (!s.sourceFileId && s.name === f.name));
 }
 
 /** Reads each file, creates missing accounts on the fly, and works out what is new. */

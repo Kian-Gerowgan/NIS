@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { downloadForRead, hasReadToken, listFolderDeep, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
-import { alreadyImported, latestBalances, planFetch, statementFor, toTxs, type Plan, type SourceFile } from '../fetch';
+import { alreadyImported, latestBalances, planFetch, statementFor, toTxs, type Plan, type SourceFile, seenKey } from '../fetch';
 import { loadFile } from '../importers';
 import { longDate } from '../util';
 import type { Account } from '../types';
@@ -38,7 +38,7 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
           if (!STATEMENT_FILE.test(x.name) || taken.has(x.id)) continue;
           taken.add(x.id);
           if (alreadyImported(data, x)) { skipped++; continue; }
-          files.push({ id: x.id, name: x.name, bank: f.bank });
+          files.push({ id: x.id, name: x.name, bank: f.bank, modifiedTime: x.modifiedTime, folder: x.sub.join(' › ') });
         }
       }
       if (updated.some((f, i) => f.folderId !== folders[i].folderId)) saveSettings({ ...data.settings, statementFolders: updated });
@@ -52,6 +52,12 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
         } catch (e: any) { items.push({ file: files[i], error: e?.message || String(e) }); }
       }
       const r = planFetch(items, data);
+      // Remembered right away, so the next fetch only downloads what has been added since: files the app cannot read,
+      // and files with nothing new. The latter only when no file of this run is still waiting to be imported,
+      // because "nothing new" can mean "already in another file of this run".
+      const waiting = r.plans.some(p => p.status === 'new');
+      const done = r.plans.filter(p => p.status === 'unrecognised' || (p.status === 'nothing-new' && !waiting)).map(p => seenKey(p.file));
+      if (done.length) saveSettings({ ...data.settings, statementFolders: updated, seenFiles: [...new Set([...(data.settings.seenFiles || []), ...done])] });
       setResult({ ...r, skipped });
       setChosen(new Set(r.plans.filter(p => p.status === 'new' || p.status === 'balance').map(p => p.file.id)));
     } catch (e: any) {
@@ -79,8 +85,8 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
       addTxs(txs, st);
     }
     // Files with nothing new are remembered so the next fetch doesn't download them again.
-    const nothing = result.plans.filter(p => p.status === 'nothing-new' && !chosen.has(p.file.id)).map(p => p.file.id);
-    if (nothing.length) saveSettings({ ...data.settings, seenFiles: [...(data.settings.seenFiles || []), ...nothing] });
+    const nothing = result.plans.filter(p => p.status === 'nothing-new' && !chosen.has(p.file.id)).map(p => seenKey(p.file));
+    if (nothing.length) saveSettings({ ...data.settings, seenFiles: [...new Set([...(data.settings.seenFiles || []), ...nothing])] });
     const created = result.newAccounts.filter(a => used.has(a.id)).map(a => a.name);
     setDone(`Imported ${count} transaction${count === 1 ? '' : 's'} from ${plans.length} statement${plans.length === 1 ? '' : 's'}${created.length ? ` · new account${created.length === 1 ? '' : 's'}: ${created.join(', ')}` : ''}.`);
     setResult(null);
@@ -102,6 +108,17 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
     if (p.status === 'nothing-new') return `Nothing new${p.dups ? ` · ${p.dups} already in the ledger` : ''}`;
     return `${p.fresh.length} new${p.dups ? ` · ${p.dups} already in the ledger` : ''}`;
   };
+  // Shown per bank, the latest statement first. The bank comes from the file itself; for a file the app cannot
+  // read, from its name or folder. (The import itself keeps its own order: oldest first.)
+  const bankOf = (p: Plan) => p.result?.bank || (['Wio', 'NBD', 'UBL'].find(b => new RegExp(b, 'i').test(`${p.file.folder || ''} ${p.file.name}`)) ?? 'Other files');
+  const BANK_ORDER = ['Wio', 'NBD', 'UBL'];
+  const rank = (b: string) => (BANK_ORDER.includes(b) ? BANK_ORDER.indexOf(b) : 99);
+  const allAccounts = result ? [...data.accounts, ...result.newAccounts] : [];
+  const currencies = (p: Plan) => [...new Set([...(p.result?.drafts || []).map(x => x.accountId), ...(p.result?.balances || []).map(b => b.accountId)].map(id => allAccounts.find(a => a.id === id)?.currency).filter(Boolean))].join(' · ');
+  const groups = [...new Set((result?.plans || []).map(bankOf))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(bank => ({
+    bank,
+    plans: (result?.plans || []).filter(p => bankOf(p) === bank).sort((a, b) => (b.result?.period?.to || '').localeCompare(a.result?.period?.to || '') || (b.result?.period?.from || '').localeCompare(a.result?.period?.from || '') || a.file.name.localeCompare(b.file.name)),
+  }));
   const sel = result?.plans.filter(p => chosen.has(p.file.id)) || [];
   const selCount = sel.reduce((n, p) => n + p.fresh.length, 0);
   const willCreate = result ? result.newAccounts.filter(a => sel.some(p => p.fresh.some(x => x.accountId === a.id) || p.result?.balances.some(b => b.accountId === a.id))) : [];
@@ -120,36 +137,41 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
       {done && <div className="text-[13px] text-pos">{done}</div>}
 
       {result && (result.plans.length === 0 ? (
-        <div className="text-[13px] text-muted">No new statement files{result.skipped ? ` (${result.skipped} imported before)` : ''}.</div>
+        <div className="text-[13px] text-muted">No new statement files{result.skipped ? ` (${result.skipped} read before)` : ''}.</div>
       ) : (
         <>
           <div className="border border-line rounded-xl overflow-auto max-h-[420px]">
-            <table className="w-full min-w-[560px] border-collapse text-[13px]">
+            <table className="w-full min-w-[640px] border-collapse text-[13px]">
               <thead className="sticky top-0 bg-card"><tr className="text-left text-xs text-muted">
                 <th className="px-3 py-2 border-b border-line w-8"><span className="sr-only">Include</span></th>
                 <th className="px-3 py-2 border-b border-line">File</th>
+                <th className="px-3 py-2 border-b border-line">Currency</th>
                 <th className="px-3 py-2 border-b border-line">Period</th>
                 <th className="px-3 py-2 border-b border-line">What’s in it</th>
               </tr></thead>
-              <tbody>
-                {result.plans.map(p => {
+              {groups.map(g => (
+              <tbody key={g.bank}>
+                <tr><th colSpan={5} scope="colgroup" className="px-3 py-1.5 border-b border-line bg-sel text-left text-xs font-semibold tracking-wider text-ink">{g.bank.toUpperCase()} <span className="font-normal text-note">· {g.plans.length} file{g.plans.length === 1 ? '' : 's'} · latest first</span></th></tr>
+                {g.plans.map(p => {
                   const can = p.status === 'new' || p.status === 'balance';
                   return (
                     <tr key={p.file.id} className={can ? '' : 'text-muted'}>
                       <td className="px-3 py-2 border-b border-line2"><input type="checkbox" className="w-4 h-4" disabled={!can} checked={chosen.has(p.file.id)}
                         onChange={() => setChosen(s => { const n = new Set(s); n.has(p.file.id) ? n.delete(p.file.id) : n.add(p.file.id); return n; })} aria-label={`Include ${p.file.name}`} /></td>
-                      <td className="px-3 py-2 border-b border-line2"><div className="font-semibold">{p.file.name}</div><div className="text-xs text-note">{p.result?.bank || p.file.bank}</div></td>
+                      <td className="px-3 py-2 border-b border-line2"><div className="font-semibold">{p.file.name}</div>{p.file.folder && <div className="text-xs text-note">{p.file.folder}</div>}</td>
+                      <td className="px-3 py-2 border-b border-line2 whitespace-nowrap">{currencies(p) || '—'}</td>
                       <td className="px-3 py-2 border-b border-line2 whitespace-nowrap">{p.result?.period ? `${longDate(p.result.period.from)} – ${longDate(p.result.period.to)}` : '—'}</td>
                       <td className={`px-3 py-2 border-b border-line2 ${p.status === 'error' || p.status === 'unrecognised' ? 'text-priv-strong' : ''}`}>{statusText(p)}</td>
                     </tr>
                   );
                 })}
               </tbody>
+              ))}
             </table>
           </div>
           {willCreate.length > 0 && <div className="text-[13px] text-priv-strong">New account{willCreate.length === 1 ? '' : 's'} will be created: {willCreate.map(a => a.name).join(', ')}</div>}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[13px] text-note">{selCount} transactions from {sel.length} file{sel.length === 1 ? '' : 's'}{result.skipped ? ` · ${result.skipped} files imported before` : ''}</span>
+            <span className="text-[13px] text-note">{selCount} transactions from {sel.length} file{sel.length === 1 ? '' : 's'}{result.skipped ? ` · ${result.skipped} files read before` : ''}</span>
             <div className="flex gap-2">
               <button type="button" className="btn btn-ghost" onClick={() => setResult(null)}>Cancel</button>
               <button type="button" className="btn btn-primary" disabled={!sel.length} onClick={doImport}>Import</button>

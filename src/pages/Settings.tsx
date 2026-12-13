@@ -255,6 +255,7 @@ function StatementFolders() {
   const { data, saveSettings } = useStore();
   const [rows, setRows] = useState<StatementFolder[]>(() => data.settings.statementFolders || []);
   const saved = JSON.stringify(rows) === JSON.stringify(data.settings.statementFolders || []);
+  const seen = (data.settings.seenFiles || []).length;
   const up = (i: number, patch: Partial<StatementFolder>) => setRows(r => r.map((x, j) => (j === i ? { ...x, ...patch, ...(patch.path != null ? { folderId: undefined } : {}) } : x)));
   return (
     <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
@@ -275,6 +276,12 @@ function StatementFolders() {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows(r => [...r, { id: `fold-${Date.now().toString(36)}`, bank: 'Wio', path: '' }])}>Add folder</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={saved} onClick={() => saveSettings({ ...data.settings, statementFolders: rows.filter(r => r.path.trim()) })}>{saved ? 'Saved' : 'Save folders'}</button>
       </div>
+      {seen > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 border-t border-line">
+          <span className="text-[13px] text-note flex-[1_1_260px]">{seen} file{seen === 1 ? ' is' : 's are'} left out when fetching: nothing new in them, or a layout the app cannot read yet.</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveSettings({ ...data.settings, seenFiles: [] })}>Read all files again</button>
+        </div>
+      )}
     </section>
   );
 }
