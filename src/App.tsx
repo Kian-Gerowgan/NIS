@@ -161,6 +161,13 @@ export function App() {
 
   return (
     <div className="min-h-full flex flex-col">
+      {/* Only in the preview on the developer's computer, never in the published app. */}
+      {import.meta.env.DEV && (
+        <div role="note" className="flex-none px-4 py-1.5 bg-warn/15 border-b border-warn/40 text-warn text-[13px] font-semibold text-center">
+          Preview · test copy · not your live data
+          <span className="font-normal text-warn/90"> · figures here are old and nothing is saved to Google Drive</span>
+        </div>
+      )}
       {/* Suite bar: Nexium Intelligence Suite, its apps, and NEXUS-01 */}
       <header className="hidden md:flex sticky top-0 z-40 h-11 flex-none items-center justify-between px-4 bg-bg border-b border-line">
         <div className="flex items-center gap-1.5">
