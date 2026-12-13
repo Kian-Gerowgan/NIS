@@ -83,6 +83,12 @@ export function Invoices() {
       onSave={() => { saveItem('invoiceBook', { ...draft, party: draft.party.trim(), number: draft.number.trim() }); setDraft(null); }}
       onDelete={async () => { if (await ask(`Delete invoice ${draft.number || ''}?`)) { deleteItems('invoiceBook', [draft.id]); setDraft(null); } }} />
   );
+  // The bin at the end of a line: asks once, names the invoice, then deletes it.
+  const remove = async (i: InvoiceRecord) => {
+    if (!(await ask(`Delete invoice ${i.number || 'without number'} · ${i.party} · ${money(i.gross)} ${i.currency}?`))) return;
+    deleteItems('invoiceBook', [i.id]);
+    if (draft?.id === i.id) setDraft(null);
+  };
   const inList = !!draft && rows.some(r => r.id === draft.id);
   const add = () => setDraft({ id: uid('inv'), side: isAll ? 'debitor' : side, party: party || '', date: today(), number: '', currency: 'USD', gross: 0 });
   const seg = (on: boolean) => `h-8 px-3 rounded-md text-[13px] font-semibold ${on ? 'bg-white/10 text-ink' : 'text-muted'}`;
@@ -101,7 +107,8 @@ export function Invoices() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* Stays below the top bar while the list scrolls, so side, year and customer can be changed from anywhere. */}
+      <div className="flex flex-wrap items-end justify-between gap-3 md:sticky md:top-[calc(2.75rem+var(--pv,0px))] md:z-20 md:bg-bg md:-mx-8 md:px-8 md:-mt-3 md:py-3 md:border-b md:border-line">
         <div>
           <h1 className="m-0 text-2xl font-bold">Invoices</h1>
           <div className="text-note mt-1">Incoming and outgoing invoices, payments and fees</div>
@@ -167,7 +174,7 @@ export function Invoices() {
               <table className="w-full min-w-[980px] border-collapse text-[13px] tnum">
                 <thead><tr className="text-xs text-note text-right">
                   <th className={`${TH} text-left`}>{isAll ? 'Customer / supplier' : isDeb ? 'Customer' : 'Supplier'}</th><th className={`${TH} text-left w-[1%] !pr-8`}>Invoice</th><th className={`${TH} text-left w-[1%] !pr-8`}><span className="relative right-8">Invoice date</span></th><th className={`${TH} text-left w-[1%]`}><span className="relative right-5">{isAll ? 'Received / paid on' : isDeb ? 'Received on' : 'Transferred on'}</span></th>
-                  <th className={TH}><span className="relative right-3">Amount</span></th><th className={TH}><span className="relative right-2">{isAll ? 'Received / paid' : isDeb ? 'Received' : 'Paid'}</span></th><th className={TH}>Difference</th><th className={TH}>Status</th>
+                  <th className={TH}><span className="relative right-3">Amount</span></th><th className={TH}><span className="relative right-2">{isAll ? 'Received / paid' : isDeb ? 'Received' : 'Paid'}</span></th><th className={TH}>Difference</th><th className={TH}>Status</th><th className={`${TH} w-[1%]`}><span className="sr-only">Delete</span></th>
                 </tr></thead>
                 <tbody>
                   {rows.map(i => {
@@ -186,6 +193,12 @@ export function Invoices() {
                           <td className={TD}><span className="relative right-2">{paid ? `${money(paid)} ${i.currency}` : <span className="text-note">—</span>}</span></td>
                           <td className={`${TD} ${i.cancelled || Math.abs(gap) < 0.005 ? 'text-note' : gap > 0 ? 'text-warn' : ''}`}>{i.cancelled ? '—' : `${money(gap)} ${i.currency}`}</td>
                           <td className={TD}><span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold ${PILL[s]}`}>{label}</span></td>
+                          <td className={`${TD} !pl-0 !pr-2`}>
+                            <button type="button" className="w-8 h-8 inline-flex items-center justify-center rounded-md text-note hover:text-danger hover:bg-danger/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-danger" title="Delete this invoice" aria-label={`Delete invoice ${i.number || ''} · ${i.party}`}
+                              onClick={e => { e.stopPropagation(); remove(i); }}>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+                            </button>
+                          </td>
                         </tr>
                         {(i.payments || []).map((p, n) => (
                           <tr key={p.id} className={`text-right text-xs text-note ${dim}`}>
@@ -193,31 +206,31 @@ export function Invoices() {
                             <td className="px-3 py-1.5 border-t border-line2">{day(p.date)}</td>
                             <td className="border-t border-line2" />
                             <td className="px-3 py-1.5 border-t border-line2">{money(p.amount)} {i.currency}</td>
-                            <td className="border-t border-line2" /><td className="border-t border-line2" />
+                            <td className="border-t border-line2" /><td className="border-t border-line2" colSpan={2} />
                           </tr>
                         ))}
-                        {i.comment && <tr className={`text-xs text-note ${dim}`}><td colSpan={8} className="pl-8 pr-3 pb-2 text-left whitespace-normal">{i.comment}</td></tr>}
+                        {i.comment && <tr className={`text-xs text-note ${dim}`}><td colSpan={9} className="pl-8 pr-3 pb-2 text-left whitespace-normal">{i.comment}</td></tr>}
                         {draft?.id === i.id && (
-                          <tr><td colSpan={8} className="p-0 text-left whitespace-normal font-normal">
+                          <tr><td colSpan={9} className="p-0 text-left whitespace-normal font-normal">
                             <div className="sticky left-0 w-[100cqw] max-w-full my-2 rounded-xl border border-nfi/60 border-l-4 bg-sel shadow-lg shadow-black/30 [&>section]:!bg-transparent [&>section]:!border-0">{editor}</div>
                           </td></tr>
                         )}
                       </Fragment>
                     );
                   })}
-                  {rows.length === 0 && <tr><td colSpan={8} className={`${TD} text-center text-note`}>No invoices match these filters.</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan={9} className={`${TD} text-center text-note`}>No invoices match these filters.</td></tr>}
                   {rows.length > 0 && isAll && ([['Total out', tOut], ['Total in', tIn]] as const).map(([k, x]) => (
                     <tr key={k} className="text-right font-bold">
                       <td className={`${TD} text-left`} colSpan={4}>{k} · {x.count} {x.count === 1 ? 'invoice' : 'invoices'}</td>
                       <td className={TD}>{money(x.invoiced)} {cur}</td><td className={TD}>{money(x.paid)} {cur}</td>
-                      <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {cur}</td><td className={TD} />
+                      <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {cur}</td><td className={TD} colSpan={2} />
                     </tr>
                   ))}
                   {rows.length > 0 && !isAll && (
                     <tr className="text-right font-bold">
                       <td className={`${TD} text-left`} colSpan={4}>Total · {live.length} {live.length === 1 ? 'invoice' : 'invoices'}{rows.length > live.length ? ` · ${rows.length - live.length} cancelled or proforma left out` : ''}</td>
                       <td className={TD}><span className="relative right-3">{money(t.invoiced)} {cur}</span></td><td className={TD}><span className="relative right-2">{money(t.paid)} {cur}</span></td>
-                      <td className={`${TD} ${t.open > 0.005 ? 'text-warn' : ''}`}>{money(t.open)} {cur}</td><td className={TD} />
+                      <td className={`${TD} ${t.open > 0.005 ? 'text-warn' : ''}`}>{money(t.open)} {cur}</td><td className={TD} colSpan={2} />
                     </tr>
                   )}
                 </tbody>
