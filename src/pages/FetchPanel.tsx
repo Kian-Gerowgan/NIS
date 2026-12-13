@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { downloadForRead, hasReadToken, listFolder, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
+import { downloadForRead, hasReadToken, listFolderDeep, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
 import { alreadyImported, latestBalances, planFetch, statementFor, toTxs, type Plan, type SourceFile } from '../fetch';
 import { loadFile } from '../importers';
 import { longDate } from '../util';
@@ -28,12 +28,15 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
       const files: SourceFile[] = [];
       let skipped = 0;
       const updated = [...folders];
+      // Subfolders are read too, so one folder that holds a folder per bank is enough. A file reached twice counts once.
+      const taken = new Set<string>();
       for (let i = 0; i < updated.length; i++) {
         const f = updated[i];
         setBusy(`Looking in ${f.bank} folder…`);
         if (!f.folderId) { updated[i] = { ...f, folderId: await resolveFolder(f.path) }; }
-        for (const x of await listFolder(updated[i].folderId!)) {
-          if (!STATEMENT_FILE.test(x.name)) continue;
+        for (const x of await listFolderDeep(updated[i].folderId!)) {
+          if (!STATEMENT_FILE.test(x.name) || taken.has(x.id)) continue;
+          taken.add(x.id);
           if (alreadyImported(data, x)) { skipped++; continue; }
           files.push({ id: x.id, name: x.name, bank: f.bank });
         }
@@ -108,7 +111,7 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="font-semibold">Fetch statements from Google Drive</div>
-          <div className="text-[13px] text-note truncate">{folders.map(f => f.bank).join(' · ')} folders · only files not imported yet</div>
+          <div className="text-[13px] text-note truncate">{folders.length} folder{folders.length === 1 ? '' : 's'} with subfolders · only files not imported yet</div>
         </div>
         <button type="button" className="btn btn-primary" onClick={run} disabled={!!busy}>{busy ? 'Fetching…' : 'Fetch statements'}</button>
       </div>

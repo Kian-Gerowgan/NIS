@@ -257,10 +257,10 @@ export async function listSubfolders(folderId: string): Promise<{ id: string; na
   return out;
 }
 
-/** Every file in a Drive folder and its subfolders (three levels deep), with the subfolders it lies in. */
+/** Every file in a Drive folder and its subfolders (four levels deep), with the subfolders it lies in. */
 export async function listFolderDeep(folderId: string, sub: string[] = []): Promise<(FolderFile & { sub: string[] })[]> {
   const out = (await listFolder(folderId)).map(f => ({ ...f, sub }));
-  if (sub.length < 3) for (const d of await listSubfolders(folderId)) out.push(...await listFolderDeep(d.id, [...sub, d.name]));
+  if (sub.length < 4) for (const d of await listSubfolders(folderId)) out.push(...await listFolderDeep(d.id, [...sub, d.name]));
   return out;
 }
 

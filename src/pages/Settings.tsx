@@ -260,7 +260,7 @@ function StatementFolders() {
     <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
       <div>
         <h2 className="m-0 text-base font-semibold">Statement folders</h2>
-        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with bank statements. “Fetch data” in the top bar lists every file there that isn’t in the app yet. Paste the path as shown on your PC (G:\My Drive\…) or in Drive. The app only reads these folders, it never changes them.</p>
+        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with bank statements; subfolders are included, so one folder that holds a folder per bank is enough. The bank is read from each file. “Fetch data” in the top bar lists every file there that isn’t in the app yet. Paste the path as shown on your PC (G:\My Drive\…) or in Drive. The app only reads these folders, it never changes them.</p>
       </div>
       {rows.map((f, i) => (
         <div key={f.id} className="flex flex-wrap items-center gap-2">
