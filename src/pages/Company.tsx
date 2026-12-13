@@ -17,7 +17,8 @@ export const TERM_DAYS = 30;
 const SHORT = 0.1;
 export const openOf = (i: InvoiceRecord) => { const paid = invoicePaid(i), gap = i.gross - paid; return gap > 0.005 && !(paid > 0 && gap < i.gross * SHORT) ? gap : 0; };
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** A date that is not a real day (as some read invoices carry) is handed back unchanged instead of stopping the page. */
+const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); if (isNaN(d.getTime())) return iso; d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 const whole = (n: number, signed = false) => money(Math.round(n), signed).replace(/\.00$/, '');
 const short = (n: number) => (Math.abs(n) >= 1000 ? `${n < 0 ? '−' : ''}${Math.round(Math.abs(n) / 1000)}k` : whole(n));

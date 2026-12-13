@@ -1,5 +1,6 @@
 import { NfiLogo } from './NfiLogo';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Component, Fragment, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useStore } from './store';
 import { useUpdateCheck } from './updates';
 import { Icon, Modal, QuestionHost } from './ui';
@@ -26,6 +27,23 @@ import { orderedProjects } from './finance';
 import { NexusPanel } from './Nexus';
 import { FetchData } from './pages/FetchData';
 import { hasReadToken, signInRead } from './drive';
+
+/** Keeps the menu and the other pages usable when one page cannot be drawn, instead of an empty screen. */
+class PageGuard extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(e: unknown) { return { error: e instanceof Error ? e.message : String(e) }; }
+  render() {
+    if (this.state.error === null) return this.props.children;
+    return (
+      <div role="alert" className="max-w-xl rounded-xl border border-danger/50 bg-danger/10 p-5 flex flex-col gap-2">
+        <h1 className="m-0 text-lg font-bold">This page could not be shown</h1>
+        <p className="m-0 text-sm text-soft">Your data is safe. The other pages still work; use the menu to open one.</p>
+        <p className="m-0 text-xs text-note break-words">Details: {this.state.error}</p>
+        <div><button type="button" className="btn btn-ghost" onClick={() => this.setState({ error: null })}>Try again</button></div>
+      </div>
+    );
+  }
+}
 
 export type Page = 'overview' | 'transactions' | 'invoices' | 'agreements' | 'review' | 'earnings' | 'income' | 'spending' | 'settlement' | 'import' | 'accounts' | 'cashflow' | 'budgets' | 'margin' | 'ask' | 'news' | 'documents' | 'thirdparties' | 'settings' | 'more';
 const PAGES: Page[] = ['overview', 'transactions', 'invoices', 'agreements', 'review', 'earnings', 'income', 'spending', 'settlement', 'import', 'accounts', 'cashflow', 'budgets', 'margin', 'ask', 'news', 'documents', 'thirdparties', 'settings', 'more'];
@@ -296,6 +314,7 @@ export function App() {
         )}
 
         <main id="nfi-page" className="flex-1 px-4 md:px-8 py-5 md:py-7 pb-28 md:pb-10 max-w-[1400px] w-full">
+          <PageGuard key={page}>
           {page === 'overview' && <Overview go={go} />}
           {page === 'transactions' && <Transactions go={go} />}
           {page === 'invoices' && <Invoices />}
@@ -328,6 +347,7 @@ export function App() {
               </div>
             </div>
           )}
+          </PageGuard>
         </main>
 
         {/* Mobile tabs */}
