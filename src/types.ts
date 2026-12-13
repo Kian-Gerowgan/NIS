@@ -347,6 +347,8 @@ export interface InvoiceFolder {
   path: string;
   /** Drive folder id, found from the path on the first fetch. */
   folderId?: string;
+  /** Names of subfolders that are not read, separated by commas (e.g. papers that are no invoices). */
+  skip?: string;
 }
 
 export interface StatementFolder {

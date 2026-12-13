@@ -13,7 +13,7 @@ export const driveFileUrl = (id: string) => `https://drive.google.com/file/d/${e
 
 /** "Fetch invoices": proposes the invoice files in your Drive folders that are not in the app yet. You check each line, then add. */
 export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Changes when a fetch should start by itself. */ auto?: number }) {
-  const { data, saveSettings, saveItems } = useStore();
+  const { data, saveSettings, saveItems, deleteItems } = useStore();
   const folders = data.settings.invoiceFolders || [];
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +21,8 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
   const [known, setKnown] = useState(0);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<string | null>(null);
+  /** Files in subfolders that are left out (Settings): never proposed; invoices added from them earlier can be removed. */
+  const [leftOut, setLeftOut] = useState<Set<string>>(new Set());
 
   useEffect(() => { loadGoogleSignIn().catch(() => {}); }, []);
 
@@ -29,14 +31,21 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
     try {
       if (!hasReadToken()) { setBusy('Waiting for Google…'); await signInRead(); }
       const files: InvoiceFile[] = [];
+      const out0 = new Set<string>();
       const updated = [...folders];
       for (let i = 0; i < updated.length; i++) {
         const f = updated[i];
         setBusy(`Looking for ${f.side} invoices…`);
         if (!f.folderId) updated[i] = { ...f, folderId: await resolveFolder(f.path) };
-        for (const x of await listFolderDeep(updated[i].folderId!)) if (INVOICE_FILE.test(x.name)) files.push({ id: x.id, name: x.name, side: f.side, sub: x.sub });
+        const skip = (f.skip || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        for (const x of await listFolderDeep(updated[i].folderId!)) {
+          if (!INVOICE_FILE.test(x.name)) continue;
+          if (x.sub.some(s => skip.includes(s.trim().toLowerCase()))) { out0.add(x.id); continue; }
+          files.push({ id: x.id, name: x.name, side: f.side, sub: x.sub });
+        }
       }
       if (updated.some((f, i) => f.folderId !== folders[i].folderId)) saveSettings({ ...data.settings, invoiceFolders: updated });
+      setLeftOut(out0);
       const groups = groupFiles(files);
       const fresh = groups.filter(g => !invoiceKnown(data, g));
       setKnown(groups.length - fresh.length);
@@ -76,6 +85,13 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
     setDone(`Set ${rows.length} file${rows.length === 1 ? '' : 's'} aside.`);
     setRows(null); setChosen(new Set());
   };
+  const fromLeftOut = (data.invoiceBook || []).filter(i => i.sourceFileId && leftOut.has(i.sourceFileId));
+  const removeLeftOut = async () => {
+    const n = fromLeftOut.length;
+    if (!(await ask(`Remove ${n} invoice${n === 1 ? '' : 's'} that came from folders you leave out? ${fromLeftOut.map(i => `${i.number || 'no number'} · ${i.party}`).join(', ')}. The files in Drive stay as they are.`))) return;
+    deleteItems('invoiceBook', fromLeftOut.map(i => i.id));
+    setDone(`Removed ${n} invoice${n === 1 ? '' : 's'} from left-out folders.`);
+  };
   const sel = (rows || []).filter(p => chosen.has(p.id) && proposalReady(p));
   const add = () => {
     if (!sel.length) return;
@@ -113,6 +129,15 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
       </div>
       {busy && <div className="text-[13px] text-soft" role="status">{busy}</div>}
       {error && <div className="text-[13px] text-danger" role="alert">{error}</div>}
+      {fromLeftOut.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border border-warn/40 bg-warn/10 rounded-xl px-3 py-2">
+          <div className="text-[13px] min-w-0">
+            <div className="font-semibold text-warn">{fromLeftOut.length} invoice{fromLeftOut.length === 1 ? '' : 's'} in the app came from a folder you now leave out</div>
+            <div className="text-note">{fromLeftOut.map(i => `${i.number || 'no number'} · ${i.party}`).join(' · ')}</div>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={removeLeftOut}>Remove {fromLeftOut.length === 1 ? 'it' : 'them'}</button>
+        </div>
+      )}
       {done && <div className="text-[13px] text-earn-strong" role="status">{done}</div>}
 
       {rows && (rows.length === 0 ? (

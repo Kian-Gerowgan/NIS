@@ -231,7 +231,7 @@ function InvoiceFolders() {
     <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
       <div>
         <h2 className="m-0 text-base font-semibold">Invoice folders</h2>
-        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with invoice files; subfolders are included. “Fetch data” in the top bar proposes every invoice there that isn’t in the app yet, and you confirm each one. A file named number_name gives the invoice number and the name; a supplier’s subfolder gives the supplier. The app only reads these folders, it never changes them.</p>
+        <p className="m-0 mt-1 text-[13px] text-note">Folders in your Google Drive with invoice files; subfolders are included, except the ones you name in “Leave out subfolders” (several separated by commas). “Fetch data” in the top bar proposes every invoice there that isn’t in the app yet, and you confirm each one. A file named number_name gives the invoice number and the name; a supplier’s subfolder gives the supplier. The app only reads these folders, it never changes them.</p>
       </div>
       {rows.map((f, i) => (
         <div key={f.id} className="flex flex-wrap items-center gap-2">
@@ -239,6 +239,7 @@ function InvoiceFolders() {
             <option value="debitor">Debitor · outgoing</option><option value="creditor">Creditor · incoming</option>
           </select>
           <input className="input flex-[1_1_320px] min-w-0" value={f.path} aria-label="Folder path" placeholder="G:\My Drive\…\Invoices" onChange={e => up(i, { path: e.target.value })} />
+          <input className="input flex-[1_1_200px] min-w-0" value={f.skip || ''} aria-label="Subfolders to leave out" placeholder="Leave out subfolders, e.g. Contracts, Old" onChange={e => up(i, { skip: e.target.value || undefined })} />
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows(r => r.filter((_, j) => j !== i))}>Remove</button>
         </div>
       ))}

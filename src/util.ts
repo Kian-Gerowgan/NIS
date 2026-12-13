@@ -46,6 +46,11 @@ export function dupKey(t: Pick<Tx, 'accountId' | 'date' | 'amount' | 'counterpar
 }
 
 /** Parses many date notations from statements: 22.09.2026, 22/09/2026, 2026-09-22, 22 Sep 2026, Excel serials. */
+/** A date only when it can exist: "25.00.28" or "88.35.16" in a file are no dates. */
+function realDate(y: number, mo: number, d: number): string | null {
+  if (!(y >= 1990 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 export function parseDate(v: unknown): string | null {
   if (v == null || v === '') return null;
   if (v instanceof Date && !isNaN(+v)) return new Date(Date.UTC(v.getFullYear(), v.getMonth(), v.getDate())).toISOString().slice(0, 10);
@@ -55,9 +60,10 @@ export function parseDate(v: unknown): string | null {
   }
   const s = String(v).trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if (m) return realDate(+m[1], +m[2], +m[3]);
   m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
-  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  // Day first; a "month" above 12 means the date was written month first (07/17/2026).
+  if (m) { const y = +(m[3].length === 2 ? '20' + m[3] : m[3]); return +m[2] > 12 && +m[1] <= 12 ? realDate(y, +m[1], +m[2]) : realDate(y, +m[2], +m[1]); }
   m = s.match(/^(\d{1,2})[\s-]([A-Za-z]{3})[a-z]*[\s-,]+(\d{2,4})/);
   if (m) {
     const mi = MONTHS.findIndex(x => x.toLowerCase() === m![2].toLowerCase());
