@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { CURRENCIES } from '../types';
 import type { Currency, InvoicePayment, InvoiceRecord } from '../types';
@@ -46,6 +46,39 @@ const TD = 'px-3 py-2 border-t border-line2 whitespace-nowrap';
 
 export function Invoices() {
   const { data, saveItem, deleteItems } = useStore();
+  // The column headings stay below the page bar while the list scrolls. The table sits in a box that scrolls
+  // sideways, where its own heading row cannot stick to the page. So a copy of the heading row lies on top of it,
+  // outside that box, and sticks there by plain CSS (no movement by script while scrolling, so nothing wobbles).
+  // It takes its column widths from the real table and follows only the sideways scrolling.
+  // Size of the list, for windows that are not wide enough: remembered on this device.
+  const [zoom, setZoomState] = useState(() => { const v = Number(localStorage.getItem('nl:inv-zoom')); return v >= 0.5 && v <= 1 ? v : 1; });
+  const setZoom = (v: number) => { const z = Math.max(0.5, Math.min(1, Math.round(v * 100) / 100)); setZoomState(z); try { localStorage.setItem('nl:inv-zoom', String(z)); } catch { /* private mode */ } };
+  // Shrinks the list just enough that every column, the bin included, is on the page.
+  const fit = () => {
+    const table = headRef.current?.closest('table'), box = table?.parentElement;
+    if (!table || !box) return;
+    setZoom(table.offsetWidth > box.clientWidth ? Math.floor((zoom * box.clientWidth / table.offsetWidth) * 100) / 100 : zoom);
+  };
+  const barRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLTableSectionElement>(null);
+  const copyRef = useRef<HTMLTableElement>(null);
+  const [m, setM] = useState<{ bar: number; head: number; table: number; cols: number[] }>({ bar: 0, head: 0, table: 0, cols: [] });
+  useEffect(() => {
+    const head = headRef.current, table = head?.closest('table'), box = table?.parentElement;
+    if (!head || !table || !box) return;
+    // How much the browser really scales the list (1 when it does not support zooming a part of the page).
+    const scale = table.offsetWidth ? table.getBoundingClientRect().width / table.offsetWidth : 1;
+    const measure = () => {
+      const next = { bar: Math.round(barRef.current?.offsetHeight ?? 0), head: head.offsetHeight, table: table.offsetWidth, cols: [...head.querySelectorAll('th')].map(th => th.getBoundingClientRect().width / scale) };
+      setM(p => (JSON.stringify(p) === JSON.stringify(next) ? p : next));
+    };
+    const side = () => { if (copyRef.current) copyRef.current.style.transform = `translateX(${-box.scrollLeft}px)`; };
+    measure(); side();
+    const ro = new ResizeObserver(measure);
+    ro.observe(table); if (barRef.current) ro.observe(barRef.current);
+    box.addEventListener('scroll', side, { passive: true });
+    return () => { ro.disconnect(); box.removeEventListener('scroll', side); };
+  });
   const all = data.invoiceBook || [];
   const cur = settleCur(data);
   const [side, setSide] = useState<'debitor' | 'creditor' | 'all'>('debitor');
@@ -89,6 +122,12 @@ export function Invoices() {
     deleteItems('invoiceBook', [i.id]);
     if (draft?.id === i.id) setDraft(null);
   };
+  const headRow = (
+    <tr className="text-xs text-note text-right">
+                  <th className={`${TH} text-left`}>{isAll ? 'Customer / supplier' : isDeb ? 'Customer' : 'Supplier'}</th><th className={`${TH} text-left w-[1%] !pr-8`}>Invoice</th><th className={`${TH} text-left w-[1%] !pr-8`}><span className="relative right-8">Invoice date</span></th><th className={`${TH} text-left w-[1%]`}><span className="relative right-5">{isAll ? 'Received / paid on' : isDeb ? 'Received on' : 'Transferred on'}</span></th>
+                  <th className={TH}><span className="relative right-3">Amount</span></th><th className={TH}><span className="relative right-2">{isAll ? 'Received / paid' : isDeb ? 'Received' : 'Paid'}</span></th><th className={TH}>Difference</th><th className={TH}>Status</th><th className={`${TH} w-[1%]`}><span className="sr-only">Delete</span></th>
+                </tr>
+  );
   const inList = !!draft && rows.some(r => r.id === draft.id);
   const add = () => setDraft({ id: uid('inv'), side: isAll ? 'debitor' : side, party: party || '', date: today(), number: '', currency: 'USD', gross: 0 });
   const seg = (on: boolean) => `h-8 px-3 rounded-md text-[13px] font-semibold ${on ? 'bg-white/10 text-ink' : 'text-muted'}`;
@@ -101,19 +140,20 @@ export function Invoices() {
     </div>
   );
   const nInv = (n: number, open = false) => `${n} ${open ? 'open ' : ''}${n === 1 ? 'invoice' : 'invoices'}`;
-  // Share of the invoiced total that has been settled, for the progress line under the tiles.
+  // Share of the invoiced total that has been settled, shown in the payments tile.
   const share = t.invoiced > 0.005 ? Math.max(0, Math.min(100, (t.paid / t.invoiced) * 100)) : null;
   const pct = share === null ? '' : `${share.toFixed(1)}%`;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-7">
       {/* Stays below the top bar while the list scrolls, so side, year and customer can be changed from anywhere. */}
-      <div className="flex flex-wrap items-end justify-between gap-3 md:sticky md:top-[calc(2.75rem+var(--pv,0px))] md:z-20 md:bg-bg md:-mx-8 md:px-8 md:-mt-3 md:py-3 md:border-b md:border-line">
+      <div ref={barRef} className="flex flex-wrap items-end justify-between gap-3 md:sticky md:top-[calc(2.75rem+var(--pv,0px))] md:z-20 md:bg-bg md:-mx-8 md:px-8 md:-mt-3 md:pt-3 md:pb-6 md:border-b md:border-line">
         <div>
           <h1 className="m-0 text-2xl font-bold">Invoices</h1>
           <div className="text-note mt-1">Incoming and outgoing invoices, payments and fees</div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* The size control ends flush with the right edge of the figures below: it takes the space left in the row. */}
+        <div className="flex flex-wrap items-center gap-2 md:gap-3.5 md:flex-[1_1_620px]">
           <div role="group" aria-label="Invoice side" className="flex gap-1 p-1 rounded-lg border border-edge">
             <button type="button" aria-pressed={isDeb} className={seg(isDeb)} onClick={() => { setSide('debitor'); setParty(''); }}>Debitors · outgoing</button>
             <button type="button" aria-pressed={side === 'creditor'} className={seg(side === 'creditor')} onClick={() => { setSide('creditor'); setParty(''); }}>Creditors · incoming</button>
@@ -124,6 +164,11 @@ export function Invoices() {
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
           <button type="button" className="btn btn-ghost" onClick={add}>{Icon.plus}Add invoice</button>
+          <div className="hidden md:flex grow basis-[120px] max-w-[360px] ml-auto items-center gap-1.5 h-10 px-3 rounded-lg border border-edge text-xs text-muted" title="Size of the list">
+            <input type="range" min={50} max={100} step={5} value={Math.round(zoom * 100)} onChange={e => setZoom(Number(e.target.value) / 100)} className="flex-1 min-w-8 w-8 accent-nfi" aria-label="Size of the list" aria-valuetext={`${Math.round(zoom * 100)} percent`} />
+            <button type="button" className={`tnum w-8 text-center ${zoom < 1 ? 'text-ink underline underline-offset-2' : ''}`} onClick={() => setZoom(1)} disabled={zoom === 1} title={zoom < 1 ? 'Back to 100 %' : undefined}>{Math.round(zoom * 100)}%</button>
+            <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={fit} title="Shrink the list until every column fits the window">Fit</button>
+          </div>
         </div>
       </div>
 
@@ -149,14 +194,6 @@ export function Invoices() {
                 {tile('Fees & Adjustments', t.fees, 'Bank fees and differences')}
               </>}
             </div>
-            {!isAll && share !== null && (
-              <div>
-                <div className="flex justify-between text-xs text-note"><span>{isDeb ? 'Collection progress' : 'Payment progress'}</span><span className="tnum text-nfi">{pct}</span></div>
-                <div className="mt-1.5 h-1 rounded-full bg-white/[.07] overflow-hidden" role="progressbar" aria-label={isDeb ? 'Collection progress' : 'Payment progress'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)}>
-                  <div className="h-full rounded-full bg-nfi/80" style={{ width: `${share}%` }} />
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -169,13 +206,18 @@ export function Invoices() {
             <span className="ml-auto text-xs text-note">Rows in the invoice currency · totals in {cur} at the rates in Settings</span>
           </div>
 
-          <section className="bg-card border border-line rounded-xl overflow-hidden">
+          <section className="bg-card border border-line rounded-xl overflow-clip" style={zoom < 1 ? { zoom } : undefined}>
+            {m.cols.length > 0 && (
+              <div aria-hidden="true" className="hidden md:block sticky z-10 overflow-hidden bg-card border-b border-line shadow-md shadow-black/30" style={{ top: `calc((2.75rem + var(--pv, 0px) + ${m.bar}px) / ${zoom})`, height: m.head, marginBottom: -m.head }}>
+                <table ref={copyRef} className="border-collapse text-[13px] tnum table-fixed" style={{ width: m.table }}>
+                  <colgroup>{m.cols.map((w, n) => <col key={n} style={{ width: w }} />)}</colgroup>
+                  <thead>{headRow}</thead>
+                </table>
+              </div>
+            )}
             <div className="overflow-x-auto [container-type:inline-size]">
               <table className="w-full min-w-[980px] border-collapse text-[13px] tnum">
-                <thead><tr className="text-xs text-note text-right">
-                  <th className={`${TH} text-left`}>{isAll ? 'Customer / supplier' : isDeb ? 'Customer' : 'Supplier'}</th><th className={`${TH} text-left w-[1%] !pr-8`}>Invoice</th><th className={`${TH} text-left w-[1%] !pr-8`}><span className="relative right-8">Invoice date</span></th><th className={`${TH} text-left w-[1%]`}><span className="relative right-5">{isAll ? 'Received / paid on' : isDeb ? 'Received on' : 'Transferred on'}</span></th>
-                  <th className={TH}><span className="relative right-3">Amount</span></th><th className={TH}><span className="relative right-2">{isAll ? 'Received / paid' : isDeb ? 'Received' : 'Paid'}</span></th><th className={TH}>Difference</th><th className={TH}>Status</th><th className={`${TH} w-[1%]`}><span className="sr-only">Delete</span></th>
-                </tr></thead>
+                <thead ref={headRef}>{headRow}</thead>
                 <tbody>
                   {rows.map(i => {
                     const s = invoiceStatus(i), paid = invoicePaid(i), gap = i.gross - paid;
