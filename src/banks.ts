@@ -50,6 +50,7 @@ export function readStatement(loaded: Loaded, accounts: Account[], rates: Rates,
       return { bank: 'Wio', drafts: r.drafts, balances: r.balances, period: r.period, unknown: r.unknownAccounts.map(c => ({ bank: 'Wio', currency: c, name: newAccountName('Wio', c) })) };
     }
     if (isNbd(lines)) return parseNbd(lines, accounts);
+    if (isUbl(lines)) return parseUbl(lines, accounts);
     return null;
   }
   if (isWioCsv(loaded.rows)) return parseWioCsv(loaded.rows, accounts, rates, fileName);
@@ -281,6 +282,75 @@ export function parseNbd(lines: string[], accounts: Account[]): StatementResult 
   const balances: StatementResult['balances'] = acc && current != null && (generated || period)
     ? [{ accountId: acc.id, value: current, date: generated || period!.to }] : [];
   return { bank: 'NBD', drafts, balances, period, unknown };
+}
+
+// ── UBL (United Bank) ────────────────────────────────────────────────────────────────────────────────
+// Two layouts: the monthly statement ("Statement Period: From … to …") and the account summary printed at
+// the branch ("Account Number:  <no>  <from>  -  <to>"). Both list "date  particulars  [inst. no.]  debit or
+// credit  balance" between an opening and a closing balance line; particulars may wrap onto the next line.
+export const isUbl = (lines: string[]) => lines.some(l => /\bUBL\b|ubldigital/i.test(l)) && lines.some(l => /^Account Number:/.test(l)) && lines.some(l => /OPENING BALANCE/i.test(l));
+
+const UBL_DATE = /^\d{2}-[A-Za-z]{3}-\d{4}$/;
+const UBL_NUM = /^(?:[\d,]*\.\d{2}|0)$/;
+const UBL_CURRENCY: [RegExp, Currency][] = [[/DIRHAM|\bAED\b/i, 'AED'], [/DOLLAR|\bUSD\b/i, 'USD'], [/EURO|\bEUR\b/i, 'EUR'], [/POUND|STERLING|\bGBP\b/i, 'GBP']];
+
+export function parseUbl(lines: string[], accounts: Account[]): StatementResult {
+  const field = (re: RegExp) => { for (const l of lines) { const m = l.match(re); if (m) return m[1]; } return undefined; };
+  const number = field(/^Account Number:\s+(\d+)/);
+  const iban = (field(/\bIBAN(?: No)?:\s+(AE[\d ]+\d)/) || '').replace(/\s/g, '') || undefined;
+  const curText = field(/^Currency:\s+(.+)$/) || '';
+  const currency = (UBL_CURRENCY.find(([re]) => re.test(curText))?.[1] || 'AED') as Currency;
+  const pm = lines.map(l => l.match(/From\s+(\d{2}-[A-Za-z]{3}-\d{4})\s+to\s+(\d{2}-[A-Za-z]{3}-\d{4})/) || l.match(/^Account Number:\s+\d+\s+(\d{2}-[A-Za-z]{3}-\d{4})\s+-\s+(\d{2}-[A-Za-z]{3}-\d{4})/)).find(Boolean);
+  const period = pm && parseDate(pm[1]) && parseDate(pm[2]) ? { from: parseDate(pm[1])!, to: parseDate(pm[2])! } : undefined;
+
+  const acc = findAccount(accounts, 'UBL', currency, iban || number);
+  const unknown: NewAccount[] = acc ? [] : [{ bank: 'UBL', currency, number: iban || number, name: newAccountName('UBL', currency) }];
+
+  type Row = { date: string; text: string[]; nums: number[] };
+  const rows: Row[] = [];
+  let prevBal: number | undefined;
+  let closing: { value: number; date: string } | undefined;
+  let inTable = false;
+  for (const line of lines) {
+    if (/^Date\s{2,}Particulars/i.test(line)) { inTable = true; continue; }
+    if (!inTable) continue;
+    if (/^\*\*\s*TOTAL|^UBL now offers|^For latest schedule|^This is system generated/i.test(line)) { inTable = false; continue; }
+    const parts = line.split(/\s{2,}/);
+    if (!UBL_DATE.test(parts[0])) { if (rows.length && !closing) rows[rows.length - 1].text.push(line.trim()); continue; }
+    const date = parseDate(parts[0]);
+    const nums: number[] = [];
+    while (parts.length > 1 && UBL_NUM.test(parts[parts.length - 1])) nums.unshift(parseAmount(parts.pop()!) ?? 0);
+    const text = parts.slice(1);
+    if (!date || !nums.length) continue;
+    if (/OPENING BALANCE/i.test(line)) { if (prevBal == null) prevBal = nums[nums.length - 1]; continue; }
+    if (/CLOSING BALANCE/i.test(line)) { closing = { value: nums[nums.length - 1], date }; continue; }
+    rows.push({ date, text, nums });
+  }
+
+  const drafts: Draft[] = [];
+  rows.forEach((r, i) => {
+    const bal = r.nums.length >= 2 ? r.nums[r.nums.length - 1] : undefined;
+    // The amount is the debit or credit column; the summary layout prints the empty one as "0".
+    const amt = Math.abs((r.nums.length >= 2 ? r.nums.slice(0, -1) : r.nums).find(n => Math.abs(n) >= 0.005) ?? 0);
+    if (!amt) { if (bal != null) prevBal = bal; return; }
+    // An instrument number sits between the particulars and the amounts.
+    const text = r.text.filter((p, j) => !(j > 0 && /^\d{5,}$/.test(p))).join(' ').replace(/\s+/g, ' ').replace(/\(\s*Ref #\s*/i, '(Ref # ').trim();
+    let sign: number;
+    if (bal != null && prevBal != null && Math.abs(Math.abs(bal - prevBal) - amt) < 0.01) sign = bal >= prevBal ? 1 : -1;
+    else sign = CREDIT_WORDS.test(text) ? 1 : -1;
+    if (bal != null) prevBal = bal;
+    const ref = text.match(/Ref #\s*(\d+)/i)?.[1];
+    // "OAT" is a transfer between the company's own accounts, e.g. "OAT AED TO USD".
+    const internal = /^OAT\b/i.test(text);
+    drafts.push({
+      key: `ubl-${i}`, date: r.date, accountId: acc?.id || '', include: !!acc,
+      counterparty: text.replace(/\s*\(Ref #[^)]*\)?\s*$/i, '').trim() || 'UBL transaction', amount: sign * amt, currency, balance: bal, ref,
+      note: internal ? 'Own account transfer' : sign > 0 ? 'Money in' : undefined, internal: internal || undefined,
+    });
+  });
+
+  const balances: StatementResult['balances'] = acc && closing ? [{ accountId: acc.id, value: closing.value, date: closing.date }] : [];
+  return { bank: 'UBL', drafts, balances, period, unknown };
 }
 
 /** A new app account for a statement's account. */
