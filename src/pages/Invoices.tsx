@@ -274,18 +274,13 @@ export function Invoices() {
                       <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {cur}</td><td className={TD} colSpan={2} />
                     </tr>
                   ))}
-                  {rows.length > 0 && !isAll && showCur && byCur.map(x => (
-                    <tr key={x.c} className="text-right text-soft">
-                      <td className={`${TD} text-left`} colSpan={4}><span className="font-semibold text-ink">{x.c}</span> · {x.count} {x.count === 1 ? 'invoice' : 'invoices'}{x.rate != null && <span className="text-note"> · 1 {cur} = {x.rate.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')} {x.c} · = {money(usd(x.invoiced, x.c))} {cur}</span>}</td>
-                      <td className={TD}><span className="relative right-3">{money(x.invoiced)} {x.c}</span></td><td className={TD}><span className="relative right-2">{money(x.paid)} {x.c}</span></td>
-                      <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {x.c}</td><td className={TD} colSpan={2} />
-                    </tr>
-                  ))}
                   {rows.length > 0 && !isAll && (
-                    <tr className="text-right font-bold">
-                      <td className={`${TD} text-left`} colSpan={4}>Total{showCur ? ` in ${cur}` : ''} · {live.length} {live.length === 1 ? 'invoice' : 'invoices'}{rows.length > live.length ? ` · ${rows.length - live.length} cancelled or proforma left out` : ''}</td>
-                      <td className={TD}><span className="relative right-3">{money(t.invoiced)} {cur}</span></td><td className={TD}><span className="relative right-2">{money(t.paid)} {cur}</span></td>
-                      <td className={`${TD} ${t.open > 0.005 ? 'text-warn' : ''}`}>{money(t.open)} {cur}</td><td className={TD} colSpan={2} />
+                    <tr className="text-right font-bold bg-nfi/10">
+                      <td className={`${TD} text-left`} colSpan={4}>Total · {live.length} {live.length === 1 ? 'invoice' : 'invoices'}{rows.length > live.length ? ` · ${rows.length - live.length} cancelled or proforma left out` : ''}
+                        {showCur && <div className="mt-0.5 text-xs font-normal text-soft">{byCur.map(x => `${x.c} ${money(x.invoiced)}${x.rate != null ? ` at ${x.rate!.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}` : ''}`).join(' · ')}</div>}
+                      </td>
+                      <td className={`${TD} align-top`}><span className="relative right-3">{money(t.invoiced)} {cur}</span></td><td className={`${TD} align-top`}><span className="relative right-2">{money(t.paid)} {cur}</span></td>
+                      <td className={`${TD} align-top ${t.open > 0.005 ? 'text-warn' : ''}`}>{money(t.open)} {cur}</td><td className={TD} colSpan={2} />
                     </tr>
                   )}
                 </tbody>
