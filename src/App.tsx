@@ -25,6 +25,7 @@ import { PrivateSpending } from './pages/PrivateSpending';
 import { Settlement } from './pages/Settlement';
 import { orderedProjects } from './finance';
 import { NexusPanel } from './Nexus';
+import { bookText } from './nexusBook';
 import { FetchData } from './pages/FetchData';
 import { hasReadToken, signInRead } from './drive';
 
@@ -390,7 +391,7 @@ export function App() {
       </div>
 
       {nexusOpen && <Resizer label="NEXUS-01 panel width" side="right" value={nexusW} min={280} max={560} onChange={setNexusW} onReset={() => setNexusW(nexusDefault())} />}
-      <NexusPanel width={nexusW} open={nexusOpen} onClose={() => setNexusOpen(false)} app="NFI" page={page} shareable={page === 'invoices' || page === 'budgets' || page === 'earnings'} pageLabel={(page === 'earnings' && projects.find(p => p.id === sub[0])?.name) || NAV_GROUPS.flatMap(g => g.items).find(n => n.p === page)?.label || 'More'} />
+      <NexusPanel book={() => bookText(data)} width={nexusW} open={nexusOpen} onClose={() => setNexusOpen(false)} app="NFI" page={page} shareable={page === 'invoices' || page === 'budgets' || page === 'earnings'} pageLabel={(page === 'earnings' && projects.find(p => p.id === sub[0])?.name) || NAV_GROUPS.flatMap(g => g.items).find(n => n.p === page)?.label || 'More'} />
 
       {fetching && <FetchData go={go} onClose={() => setFetching(null)} tick={fetching.tick} error={fetching.error} />}
       <QuestionHost />

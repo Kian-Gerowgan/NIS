@@ -8,7 +8,8 @@ import { money, parseAmount, today, uid } from '../util';
 import { driveFileUrl } from './InvoiceFetchPanel';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const day = (iso?: string) => (iso ? `${iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}` : '—');
+// A date that is not a real day (a misread invoice) is shown as it was read, so it can be found and corrected.
+const day = (iso?: string) => (!iso ? '—' : MONTHS[+iso.slice(5, 7) - 1] ? `${iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}` : iso);
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 type Status = 'paid' | 'part' | 'open' | 'overpaid' | 'refund' | 'cancelled' | 'proforma';
@@ -228,7 +229,7 @@ export function Invoices() {
                   {rows.map(i => {
                     const s = invoiceStatus(i), paid = invoicePaid(i), gap = i.gross - paid;
                     const days = Math.max(0, Math.round((Date.parse(today()) - Date.parse(i.date)) / 86400000));
-                    const label = s === 'paid' ? 'Paid' : s === 'part' ? 'Part paid' : s === 'open' ? `Open · ${days} days` : s === 'overpaid' ? 'Check amount' : s === 'refund' ? 'Refund' : s === 'proforma' ? 'Proforma' : 'Cancelled';
+                    const label = s === 'paid' ? 'Paid' : s === 'part' ? 'Part paid' : s === 'open' ? (Number.isFinite(days) ? `Open · ${days} days` : 'Open') : s === 'overpaid' ? 'Check amount' : s === 'refund' ? 'Refund' : s === 'proforma' ? 'Proforma' : 'Cancelled';
                     const dim = `${i.cancelled || i.proforma ? 'opacity-50' : ''} ${isAll && i.side === 'debitor' ? 'bg-biz-row' : ''}`;
                     return (
                       <Fragment key={i.id}>
@@ -241,7 +242,7 @@ export function Invoices() {
                           <td className={TD}><span className="relative right-2">{paid ? `${money(paid)} ${i.currency}` : <span className="text-note">—</span>}</span></td>
                           <td className={`${TD} ${i.cancelled || Math.abs(gap) < 0.005 ? 'text-note' : gap > 0 ? 'text-warn' : ''}`}>{i.cancelled ? '—' : `${money(gap)} ${i.currency}`}</td>
                           <td className={TD}><span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold ${PILL[s]}`}>{label}</span></td>
-                          <td className={`${TD} !pl-0 !pr-2`}>
+                          <td className={`${TD} !pl-0 !pr-2 sticky right-0 bg-card`}>
                             <button type="button" className="w-8 h-8 inline-flex items-center justify-center rounded-md text-note hover:text-danger hover:bg-danger/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-danger" title="Delete this invoice" aria-label={`Delete invoice ${i.number || ''} · ${i.party}`}
                               onClick={e => { e.stopPropagation(); remove(i); }}>
                               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
