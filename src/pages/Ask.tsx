@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { SET_PAGE, companySets, setsAsText } from '../askData';
-import { Markdown, nexusStream, useNexusToken } from '../Nexus';
+import { Markdown, nexusStream, unreachable, useNexusToken } from '../Nexus';
 import type { AskItem, AskSet } from '../types';
 import { money, uid } from '../util';
 
@@ -131,7 +131,7 @@ ${setsAsText(sets)}
       const p = parse(text, sets);
       saveItem('asks', { ...target, answer: text, at: new Date().toISOString(), chart: p.show ? { as: p.show.as, set: p.show.set } : undefined });
     } catch (e) {
-      if (!ctrl.signal.aborted) setError({ q: target.q, text: e instanceof TypeError ? 'NEXUS-01 could not be reached. Check that the gateway is running and that this app was started with its address.' : (e as Error).message });
+      if (!ctrl.signal.aborted) setError({ q: target.q, text: e instanceof TypeError ? unreachable() : (e as Error).message });
     } finally { setLive(null); stop.current = null; }
   };
   // Questions are typed in the NEXUS-01 panel beside the page; while this page is open it hands them over here.

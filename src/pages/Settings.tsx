@@ -6,7 +6,7 @@ import { BANKS } from '../banks';
 import { download, longDate, norm, parseAmount, today } from '../util';
 import { learnedFrom, learnedType } from '../classify';
 import { Segmented, TypeMark, ask, tell } from '../ui';
-import { setNexusName, setNexusToken, useNexusName, useNexusToken } from '../Nexus';
+import { NEEDS_GATEWAY, setNexusGateway, setNexusName, setNexusToken, useNexusGateway, useNexusName, useNexusToken } from '../Nexus';
 
 export function Settings() {
   const { data, sync, saveSettings, replace } = useStore();
@@ -97,6 +97,7 @@ export function Settings() {
 function NexusConnection() {
   const token = useNexusToken();
   const name = useNexusName();
+  const gateway = useNexusGateway();
   return (
     <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
       <div>
@@ -109,6 +110,13 @@ function NexusConnection() {
           ? <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { if (await ask('Remove the gateway token from this browser?')) setNexusToken(''); }}>Disconnect</button>
           : <span className="text-[13px] text-muted">Open NEXUS-01 at the top right to enter the token.</span>}
       </div>
+      {NEEDS_GATEWAY && (
+        <label className="flex flex-col gap-1 max-w-md">
+          <span className="text-xs text-muted">Gateway address</span>
+          <input key={gateway} className="input" type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…" defaultValue={gateway} onBlur={e => setNexusGateway(e.target.value)} />
+          <span className="text-xs text-note">Where your gateway answers, starting with https://. Kept in this browser only; it is not part of the published app.</span>
+        </label>
+      )}
       <label className="flex flex-col gap-1 max-w-xs">
         <span className="text-xs text-muted">Your name</span>
         <input className="input" value={name} onChange={e => setNexusName(e.target.value)} autoComplete="off" />

@@ -8,7 +8,18 @@ import { Icon } from './ui';
 
 type Msg = { id: number; from: 'you' | 'nexus'; text: string; error?: boolean; sent?: string };
 
-const API = `${import.meta.env.BASE_URL}__nexus/v1`;
+// The preview hands questions to the gateway through its own dev server. A published copy has no such helper and
+// talks to the gateway directly, at the address typed in under Settings; that address is kept in this browser only.
+const GATEWAY_KEY = 'nl:nexus-gateway';
+/** True where the app runs without the dev server's helper, so the gateway address has to be entered. */
+export const NEEDS_GATEWAY = !import.meta.env.DEV;
+const cleanGateway = (v: string) => v.trim().replace(/\/+$/, '').replace(/\/v1$/, '');
+const readGateway = () => { try { return cleanGateway(localStorage.getItem(GATEWAY_KEY) || ''); } catch { return ''; } };
+const api = () => (readGateway() ? `${readGateway()}/v1` : `${import.meta.env.BASE_URL}__nexus/v1`);
+/** What to say when the gateway gives no answer at all. */
+export const unreachable = () => (NEEDS_GATEWAY
+  ? readGateway() ? 'NEXUS-01 could not be reached. Check the gateway address under Settings, that the gateway is running, and that it accepts requests from this page.' : 'NEXUS-01 is not set up in this browser yet. Enter the gateway address under Settings.'
+  : 'NEXUS-01 could not be reached. Check that the gateway is running and that this app was started with its address.');
 const TOKEN_KEY = 'nl:nexus-token';
 const SHARE_KEY = 'nl:nexus-share';
 const MAX_LINES = 200;
@@ -26,6 +37,22 @@ function readPage(): { text: string; rows: number; cut: boolean } | null {
 const TOKEN_EVENT = 'nl:nexus-token';
 const readToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
 let sessionToken = ''; // private mode: storage refuses, the token then lasts for this visit only
+
+/** Store the gateway address in this browser, or forget it with an empty string. */
+export function setNexusGateway(v: string) {
+  try { if (cleanGateway(v)) localStorage.setItem(GATEWAY_KEY, cleanGateway(v)); else localStorage.removeItem(GATEWAY_KEY); } catch { /* not kept */ }
+  window.dispatchEvent(new Event(TOKEN_EVENT));
+}
+export function useNexusGateway(): string {
+  const [v, setV] = useState(readGateway);
+  useEffect(() => {
+    const on = () => setV(readGateway());
+    window.addEventListener(TOKEN_EVENT, on);
+    window.addEventListener('storage', on);
+    return () => { window.removeEventListener(TOKEN_EVENT, on); window.removeEventListener('storage', on); };
+  }, []);
+  return v;
+}
 
 /** Store the gateway token in this browser, or forget it with an empty string. */
 export function setNexusToken(t: string) {
@@ -48,14 +75,14 @@ export function useNexusToken(): string {
 
 function explain(status: number): string {
   if (status === 401 || status === 403) return 'The gateway did not accept the token. Disconnect NEXUS-01 under Settings and enter it again.';
-  if (status === 404) return 'NEXUS-01 was not found at the gateway address. The chat endpoint may be switched off.';
+  if (status === 404) return NEEDS_GATEWAY && !readGateway() ? 'NEXUS-01 is not set up in this browser yet. Enter the gateway address under Settings.' : 'NEXUS-01 was not found at the gateway address. The chat endpoint may be switched off.';
   if (status >= 500) return `The gateway could not be reached or reported a fault (${status}). Try again in a moment.`;
   return `The gateway answered with an error (${status}).`;
 }
 
 // Which agent name the gateway expects differs between versions, so it is asked once.
 async function pickModel(token: string): Promise<string> {
-  const r = await fetch(`${API}/models`, { headers: { Authorization: `Bearer ${token}` } });
+  const r = await fetch(`${api()}/models`, { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) throw new Error(explain(r.status));
   const ids: string[] = ((await r.json())?.data || []).map((m: { id?: string }) => m.id || '');
   return ids.find(i => i === 'openclaw/default') || ids.find(i => i.startsWith('openclaw')) || ids[0] || 'openclaw';
@@ -65,7 +92,7 @@ let askModel = '';
 /** One question to the gateway, answered as a stream of text pieces. Used by the page Ask NEXUS-01. */
 export async function nexusStream(token: string, messages: { role: string; content: string }[], signal: AbortSignal, onPiece: (piece: string) => void) {
   if (!askModel) askModel = await pickModel(token);
-  const r = await fetch(`${API}/chat/completions`, {
+  const r = await fetch(`${api()}/chat/completions`, {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ model: askModel, stream: true, user: 'nis-ask', messages }),
@@ -355,6 +382,8 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
   const name = useNexusName().trim();
   const offer = shareable ? SUGGEST[page] : undefined;
   const [tokenDraft, setTokenDraft] = useState('');
+  const gateway = useNexusGateway();
+  const [gatewayDraft, setGatewayDraft] = useState(gateway);
   const [busy, setBusy] = useState(false);
   const [share, setShare] = useState(() => { try { return localStorage.getItem(SHARE_KEY) === '1'; } catch { return false; } });
   const toggleShare = () => setShare(v => { try { localStorage.setItem(SHARE_KEY, v ? '0' : '1'); } catch { /* kept for this visit */ } return !v; });
@@ -370,7 +399,8 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
   useEffect(() => { model.current = ''; if (!token) stop.current?.abort(); }, [token]);
   const saveToken = () => {
     const t = tokenDraft.trim();
-    if (!t) return;
+    if (!t || (NEEDS_GATEWAY && !/^https:\/\/\S+$/.test(gatewayDraft.trim()))) return;
+    if (NEEDS_GATEWAY) setNexusGateway(gatewayDraft);
     setNexusToken(t); setTokenDraft('');
   };
 
@@ -399,7 +429,7 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
     stop.current = ctrl;
     try {
       if (!model.current) model.current = await pickModel(token);
-      const r = await fetch(`${API}/chat/completions`, {
+      const r = await fetch(`${api()}/chat/completions`, {
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -441,7 +471,7 @@ ${pageData.text}
       patch(m => (m.text ? m : { ...m, text: 'NEXUS-01 sent an empty answer.', error: true }));
     } catch (e) {
       if (ctrl.signal.aborted) patch(m => ({ ...m, text: m.text || 'Stopped.', error: !m.text }));
-      else patch(m => ({ ...m, error: true, text: e instanceof TypeError ? 'NEXUS-01 could not be reached. Check that the gateway is running and that this app was started with its address.' : (e as Error).message }));
+      else patch(m => ({ ...m, error: true, text: e instanceof TypeError ? unreachable() : (e as Error).message }));
     } finally {
       setBusy(false);
       stop.current = null;
@@ -464,13 +494,21 @@ ${pageData.text}
       {!token ? (
         <form className="flex-1 overflow-auto px-4 py-4 flex flex-col justify-center gap-3 text-[13px]" onSubmit={e => { e.preventDefault(); saveToken(); }}>
           <div className="font-semibold text-ink">Connect NEXUS-01</div>
-          <div className="text-note">Enter the token of your gateway. It is kept in this browser only and is sent to nothing but your gateway.</div>
+          <div className="text-note">Enter the {NEEDS_GATEWAY ? 'address and the ' : ''}token of your gateway. {NEEDS_GATEWAY ? 'Both are' : 'It is'} kept in this browser only and {NEEDS_GATEWAY ? 'the token ' : ''}is sent to nothing but your gateway.</div>
+          {NEEDS_GATEWAY && (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted">Gateway address</span>
+              <input type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://…" value={gatewayDraft} onChange={e => setGatewayDraft(e.target.value)}
+                className="rounded-lg border border-edge bg-card px-3 py-2 text-ink outline-none focus:border-nx" />
+              {gatewayDraft.trim() && !/^https:\/\/\S+$/.test(gatewayDraft.trim()) && <span className="text-xs text-warn">The address has to start with https://</span>}
+            </label>
+          )}
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">Gateway token</span>
             <input type="password" autoComplete="off" value={tokenDraft} onChange={e => setTokenDraft(e.target.value)}
               className="rounded-lg border border-edge bg-card px-3 py-2 text-ink outline-none focus:border-nx" />
           </label>
-          <button type="submit" disabled={!tokenDraft.trim()} className="self-start px-3 py-2 rounded-lg bg-nx/20 text-nx-text hover:bg-nx/30 disabled:opacity-40">Connect</button>
+          <button type="submit" disabled={!tokenDraft.trim() || (NEEDS_GATEWAY && !/^https:\/\/\S+$/.test(gatewayDraft.trim()))} className="self-start px-3 py-2 rounded-lg bg-nx/20 text-nx-text hover:bg-nx/30 disabled:opacity-40">Connect</button>
         </form>
       ) : (
         <>
