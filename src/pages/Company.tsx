@@ -1,11 +1,11 @@
 // Where the company stands, at the top of the Overview:
 //   today       cash, open receivables and payables (from the Invoices page, due 30 days after the invoice date)
 //   this year   revenue, gross profit, operating costs and EBITDA against the budget
-//   ahead       liquidity for three months, where the revenue comes from, obligations entered by hand
+//   ahead       free cash at three month ends, where the revenue comes from, obligations entered by hand
 import { useMemo, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import { budgetActuals } from '../budget';
-import { allDeals, convert, dealSplit, settleCur } from '../finance';
+import { agreementPayments, allDeals, convert, dealSplit, settleCur } from '../finance';
 import { invoicePaid } from './Invoices';
 import { CURRENCIES, type Budget, type Currency, type InvoiceRecord, type Obligation } from '../types';
 import { Modal, ask } from '../ui';
@@ -24,10 +24,16 @@ const whole = (n: number, signed = false) => money(Math.round(n), signed).replac
 const short = (n: number) => (Math.abs(n) >= 1000 ? `${n < 0 ? '−' : ''}${Math.round(Math.abs(n) / 1000)}k` : whole(n));
 const pct = (part: number, of: number) => (of > 0 ? `${Math.round((part / of) * 100)} %` : '—');
 
+/** Notes of a budget line that say it is paid every month, and the month names a yearly line is paid in. */
+const MONTHLY = /\/\s*month|monthly|per month/i;
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_NAME = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
 const GRID = 'grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
+/** The row of today's figures: three tiles, Free cash below them over the full width. */
+const GRID3 = 'grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3';
 const Head = ({ children }: { children: ReactNode }) => <div className="text-xs font-semibold tracking-[.08em] uppercase text-note mt-2">{children}</div>;
 
-function Tile({ label, value, unit, tone, sub, bar, onClick }: { label: string; value: string; unit?: string; tone?: string; sub?: ReactNode; bar?: number | null; onClick?: () => void }) {
+function Tile({ label, value, unit, tone, sub, bar, onClick, className = '' }: { className?: string; label: string; value: string; unit?: string; tone?: string; sub?: ReactNode; bar?: number | null; onClick?: () => void }) {
   const body = (
     <>
       <div className="kpi-label">{label}</div>
@@ -36,13 +42,14 @@ function Tile({ label, value, unit, tone, sub, bar, onClick }: { label: string; 
       {sub && <div className="kpi-sub">{sub}</div>}
     </>
   );
-  return onClick ? <button type="button" onClick={onClick} className="kpi text-left hover:border-edge">{body}</button> : <div className="kpi">{body}</div>;
+  return onClick ? <button type="button" onClick={onClick} className={`kpi text-left hover:border-edge ${className}`}>{body}</button> : <div className={`kpi ${className}`}>{body}</div>;
 }
 
 /** meeting: the view shown to others, without the controls for entering data. */
 export function CompanyStatus({ go, meeting }: { go: (p: Page) => void; meeting?: boolean }) {
   const { data } = useStore();
   const [edit, setEdit] = useState<Obligation | null | undefined>(undefined);
+  const [costsOpen, setCostsOpen] = useState(false);
   const cur = settleCur(data);
   const rates = data.settings.rates;
   const now = today();
@@ -103,22 +110,57 @@ export function CompanyStatus({ go, meeting }: { go: (p: Page) => void; meeting?
     // Obligations entered by hand.
     const duties = (data.obligations || []).filter(o => !o.done).sort((x, y) => ((x.due || '9') < (y.due || '9') ? -1 : 1));
 
-    // Liquidity at the end of each of the next three months: cash + receivables due − payables due − agreements − obligations due.
-    const months = [1, 2, 3].map(n => { const d = new Date(Date.UTC(+year, +now.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); });
-    let level = cash, from = '';
-    const points = [{ label: 'today', v: cash }];
-    for (const m of months) {
+    // Free cash at the end of this month and the two after: cash + receivables due − payables due − running costs − obligations due.
+    // Running costs: the operating costs of the budget (its month, else its quarter, else a twelfth of the year) plus the agreements.
+    const months = [0, 1, 2].map(n => { const d = new Date(Date.UTC(+year, +now.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); });
+    const budgets = (data.budgets || []).filter(x => sum(x.costs.map(l => l.amount)) > 0).sort((x, y) => (x.year < y.year ? 1 : -1));
+    const budgetOf = (m: string) => budgets.find(x => x.year === m.slice(0, 4)) || budgets.find(x => x.year < m.slice(0, 4));
+    // A budget line is a monthly cost when its note says so; else it is paid once a year, in the month its note names.
+    // A budget without any such note is spread evenly over the year.
+    const plain = (bm: Budget) => !bm.costs.some(l => MONTHLY.test(l.note || ''));
+    const rhythm = (bm: Budget, l: Budget['costs'][number]): 'monthly' | number | null => {
+      if (plain(bm) || MONTHLY.test(l.note || '')) return 'monthly';
+      const hit = (l.note || '').match(MONTH_NAME);
+      return hit ? MONTH_KEYS.indexOf(hit[1].slice(0, 3).toLowerCase()) : null;
+    };
+    const planned = (m: string, once = true) => {
+      const bm = budgetOf(m);
+      if (!bm) return 0;
+      const i = +m.slice(5, 7) - 1;
+      return to(sum(bm.costs.map(l => { const r = rhythm(bm, l); return r === 'monthly' ? l.amount / 12 : once && r === i ? l.amount : 0; })), bm.currency);
+    };
+    const running = (data.agreements || []).map(a => ({ a, paid: new Set(agreementPayments(data, a).map(t => a.paidFor?.[t.id] || t.date.slice(0, 7))) }));
+    const fixed = (m: string) => sum(running.filter(r => r.a.start <= m && (!r.a.end || r.a.end >= m) && !r.paid.has(m)).map(r => to(r.a.amount, r.a.currency)));
+    let level = cash, from = '', agreed = 0;
+    const points = [{ label: 'today', v: cash, inv: 0, costs: 0, bare: cash }];
+    months.forEach((m, n) => {
       const end = `${m}-31`;
       const inWindow = (due: string) => due > from && due <= end;
-      level += sum(open.filter(o => inWindow(o.due < now ? now : o.due)).map(o => (o.rec ? o.v : -o.v)));
-      level -= sum((data.agreements || []).filter(a => a.start <= m && (!a.end || a.end >= m)).map(a => to(a.amount, a.currency)));
-      level -= sum(duties.filter(o => o.amount && o.due && inWindow(o.due < now ? now : o.due)).map(o => to(o.amount!, o.currency)));
-      points.push({ label: monthLabel(m, false), v: level });
+      // Of the month that is running, only the days still to come.
+      const days = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+      const left = n === 0 ? (days - +now.slice(8, 10)) / days : 1;
+      const inv = sum(open.filter(o => inWindow(o.due < now ? now : o.due)).map(o => (o.rec ? o.v : -o.v)));
+      agreed += fixed(m);
+      const costs = planned(m) * left + fixed(m) + sum(duties.filter(o => o.amount && o.due && inWindow(o.due < now ? now : o.due)).map(o => to(o.amount!, o.currency)));
+      level += inv - costs;
+      // bare: the same figure had the agreements not been paid.
+      points.push({ label: monthLabel(m, false), v: level, inv, costs, bare: level + agreed });
       from = end;
-    }
-    return { cash, banks: banks.length, noBalance, dataTo, rec, pay, year$, mix, duties, points };
+    });
+    // What the running costs are made of, for the first full month ahead; and what is paid once a year.
+    const next = months[1], nb = budgetOf(next);
+    const live = running.filter(r => r.a.start <= next && (!r.a.end || r.a.end >= next));
+    const made = {
+      month: monthLabel(next), budgetYear: nb?.year, planned: planned(next, false), fixed: sum(live.map(r => to(r.a.amount, r.a.currency))),
+      monthly: (nb?.costs || []).filter(l => rhythm(nb!, l) === 'monthly').map(l => ({ id: l.id, name: l.name, v: to(l.amount / 12, nb!.currency) })).sort((x, y) => y.v - x.v),
+      yearly: (nb?.costs || []).filter(l => rhythm(nb!, l) !== 'monthly').map(l => { const r = rhythm(nb!, l) as number | null; return { id: l.id, name: l.name, v: to(l.amount, nb!.currency), when: r == null ? '' : monthLabel(`${nb!.year}-${String(r + 1).padStart(2, '0')}`, false), inside: r != null && months.some(m => m.startsWith(nb!.year) && +m.slice(5, 7) - 1 === r) }; }).sort((x, y) => y.v - x.v),
+      agreements: live.map(r => ({ id: r.a.id, name: r.a.title, v: to(r.a.amount, r.a.currency) })),
+      parties: [...new Set(running.filter(r => months.some(m => r.a.start <= m && (!r.a.end || r.a.end >= m))).map(r => r.a.party).filter(Boolean))].join(' and '),
+    };
+    return { cash, banks: banks.length, noBalance, dataTo, rec, pay, year$, mix, duties, points, made, agreed };
   }, [data, cur, rates, now, year]);
 
+  const amt = (n: number, signed = false) => `${whole(n, signed)} ${cur}`;
   const y = c.year$;
   const age = c.dataTo ? daysBetween(c.dataTo, now) : null;
   const period = y.upto > 1 ? `Jan to ${monthLabel(`${year}-${String(y.upto).padStart(2, '0')}`, false)}` : 'Jan';
@@ -153,16 +195,60 @@ export function CompanyStatus({ go, meeting }: { go: (p: Page) => void; meeting?
           {c.dataTo ? `Statements up to ${longDate(c.dataTo)} · ${age} day${age === 1 ? '' : 's'} old` : 'No statements imported yet'}
         </button>
       </div>
-      <div className={GRID}>
-        <Tile label="Cash today" value={whole(c.cash)} unit={cur} onClick={() => go('accounts')}
+      <div className={GRID3}>
+        <Tile className="sm:col-span-2 xl:col-span-1" label="Cash today" value={whole(c.cash)} unit={cur} onClick={() => go('accounts')}
           sub={<>{c.banks} account{c.banks === 1 ? '' : 's'}{c.noBalance > 0 && <span className="text-warn"> · {c.noBalance} without balance</span>}</>} />
         <Tile label="Receivables open" value={whole(c.rec.total)} unit={cur} onClick={() => go('invoices')}
           sub={c.rec.count === 0 ? 'nothing open' : <>{c.rec.overdue > 0 ? <span className="text-danger">{whole(c.rec.overdue)} overdue</span> : 'none overdue'} · {c.rec.count} invoice{c.rec.count === 1 ? '' : 's'}</>} />
         <Tile label="Payables open" value={whole(c.pay.total)} unit={cur} onClick={() => go('invoices')}
           sub={c.pay.count === 0 ? 'nothing open' : <>{c.pay.overdue > 0 ? <span className="text-danger">{whole(c.pay.overdue)} overdue</span> : c.pay.soon > 0 ? <span className="text-warn">{whole(c.pay.soon)} due in 14 days</span> : 'none due soon'} · {c.pay.count} invoice{c.pay.count === 1 ? '' : 's'}</>} />
-        <Tile label="Cash after open items" value={whole(c.cash + c.rec.total - c.pay.total, true)} unit={cur} tone={c.cash + c.rec.total - c.pay.total < 0 ? 'text-danger' : ''} sub="cash + receivables − payables" />
+        <div className="kpi sm:col-span-2 xl:col-span-3" role="group" aria-label={`Free cash: ${c.points.slice(1).map(p => `end of ${p.label} ${whole(p.v, true)}`).join(', ')} ${cur}`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <div className="kpi-label">Free cash</div>
+            <div className="text-xs text-note">cash today + invoices due − running costs{c.agreed > 0 && <span className="text-warn"> · incl. the monthly agreements{c.made.parties && ` with ${c.made.parties}`}</span>}</div>
+          </div>
+          <div className="mt-3 grid grid-cols-3 divide-x divide-line">
+            {c.points.slice(1).map((p, i) => (
+              <div key={p.label} className={`min-w-0 flex flex-col gap-1 ${i ? 'pl-4' : ''} pr-3`}>
+                <div className="text-xs font-semibold text-muted whitespace-nowrap">End of {p.label}</div>
+                <div className={`kpi-value !mt-0 ${p.v < 0 ? 'text-danger' : ''}`}>{whole(p.v)}<span className="kpi-unit">{cur}</span></div>
+                <div className="text-xs text-note leading-snug"><span className="whitespace-nowrap">invoices {amt(p.inv, true)}</span> · <span className="whitespace-nowrap">costs {amt(-p.costs, true)}</span></div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 pt-3 border-t border-line flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-note">
+            {c.made.planned + c.made.fixed > 0
+              ? <span>Running costs per month, as of {c.made.month}: <span className="text-soft font-semibold tnum">{amt(c.made.planned + c.made.fixed)}</span>{c.made.planned > 0 && <> · budget {c.made.budgetYear} {amt(c.made.planned)}</>}{c.made.fixed > 0 && <> · agreements {amt(c.made.fixed)}</>}</span>
+              : <span className="text-warn">No running costs known: no budget and no agreements.</span>}
+            {c.made.planned + c.made.fixed > 0 && <button type="button" className="underline hover:text-ink" aria-expanded={costsOpen} onClick={() => setCostsOpen(o => !o)}>{costsOpen ? 'Hide what is in it' : 'What is in it'}</button>}
+          </div>
+          {costsOpen && (
+            <div className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2 text-xs">
+              {c.made.monthly.length > 0 && (
+                <div>
+                  <div className="font-semibold text-muted mb-1">Budget {c.made.budgetYear} · costs per month</div>
+                  {c.made.monthly.map(g => <div key={g.id} className="flex justify-between gap-3 py-0.5"><span className="text-soft">{g.name}</span><span className="tnum whitespace-nowrap">{amt(g.v)}</span></div>)}
+                  <div className="flex justify-between gap-3 pt-1 mt-1 border-t border-line font-semibold"><span>Per month</span><span className="tnum whitespace-nowrap">{amt(c.made.planned)}</span></div>
+                </div>
+              )}
+              {c.made.agreements.length > 0 && (
+                <div>
+                  <div className="font-semibold text-muted mb-1">Agreements{c.made.parties && ` with ${c.made.parties}`} · per month</div>
+                  {c.made.agreements.map(a => <div key={a.id} className="flex justify-between gap-3 py-0.5"><span className="text-soft">{a.name}</span><span className="tnum whitespace-nowrap">{amt(a.v)}</span></div>)}
+                  <div className="mt-1 text-note">Not in the budget's costs. A month already paid is not counted again.</div>
+                </div>
+              )}
+              {c.made.yearly.length > 0 && (
+                <div className="sm:col-span-2">
+                  <div className="font-semibold text-muted mb-1">Budget {c.made.budgetYear} · paid once a year</div>
+                  {c.made.yearly.map(g => <div key={g.id} className="flex justify-between gap-3 py-0.5"><span className="text-soft">{g.name}<span className={g.inside ? 'text-warn' : 'text-note'}> · {g.when ? `in ${g.when}${g.inside ? ', counted above' : ''}` : 'month not set, not counted'}</span></span><span className="tnum whitespace-nowrap">{amt(g.v)}</span></div>)}
+                  <div className="mt-1 text-note">Not a monthly cost: counted in full in the month it is paid, and only when that month is one of the three above.</div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-      <div className="text-xs text-note">Open invoices come from the Invoices page; an invoice counts as due {TERM_DAYS} days after its date. Paid short by less than {SHORT * 100} %: counted as settled, the rest being bank fees.</div>
 
       <Head>From revenue to result · {year} against budget{y.upto ? ` · ${period}` : ''}{y.oneOff && ' · without the one-off deal'}</Head>
       <button type="button" onClick={() => go('budgets')} className="kpi text-left hover:border-edge" aria-label={`From revenue to result in ${year}: revenue ${whole(y.revenue)}, gross profit ${whole(y.gp)}${y.assigned ? `, operating costs ${whole(y.costs)}, EBITDA ${whole(ebitda, true)}` : ''} ${y.cur}`}>
@@ -184,7 +270,7 @@ export function CompanyStatus({ go, meeting }: { go: (p: Page) => void; meeting?
       <Head>Looking ahead</Head>
       <div className="grid gap-3 grid-cols-1 lg:grid-cols-3">
         <div className="kpi">
-          <div className="kpi-label">Liquidity · next 3 months</div>
+          <div className="kpi-label">Free cash · the course</div>
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full mt-2" role="img" aria-label={`Expected cash: ${c.points.map(p => `${p.label} ${short(p.v)}`).join(', ')} ${cur}`}>
             <line x1="0" y1={py(0)} x2={W} y2={py(0)} className="stroke-line" />
             <polyline points={c.points.map((p, i) => `${px(i)},${py(p.v)}`).join(' ')} fill="none" className="stroke-nfi" strokeWidth="2" />
@@ -196,7 +282,7 @@ export function CompanyStatus({ go, meeting }: { go: (p: Page) => void; meeting?
               </g>
             ))}
           </svg>
-          <div className="kpi-sub">in {cur} · cash, open invoices, agreements and obligations with a due date</div>
+          <div className="kpi-sub">in {cur} · today and the three month ends of Free cash above</div>
         </div>
 
         <div className="kpi">
