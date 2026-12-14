@@ -110,6 +110,12 @@ export function Invoices() {
   });
   const t = totals(live), tOut = totals(live.filter(i => i.side === 'debitor')), tIn = totals(live.filter(i => i.side === 'creditor'));
   const isAll = side === 'all';
+  // The same total split by the currency the invoices are in, each in its own currency, with the rate it is converted at.
+  const byCur = [...new Set(live.map(i => i.currency))].sort().map(c => {
+    const xs = live.filter(i => i.currency === c);
+    return { c, count: xs.length, invoiced: sum(xs.map(i => i.gross)), paid: sum(xs.map(i => invoicePaid(i))), open: sum(xs.map(i => openRest(i))), rate: c === cur ? null : convert(1, cur, c, data.settings.rates) };
+  });
+  const showCur = byCur.some(x => x.c !== cur);
   const isDeb = side === 'debitor';
   const editor = draft && (
     <Editor i={draft} set={setDraft} isNew={!all.some(x => x.id === draft.id)} onCancel={() => setDraft(null)}
@@ -268,9 +274,16 @@ export function Invoices() {
                       <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {cur}</td><td className={TD} colSpan={2} />
                     </tr>
                   ))}
+                  {rows.length > 0 && !isAll && showCur && byCur.map(x => (
+                    <tr key={x.c} className="text-right text-soft">
+                      <td className={`${TD} text-left`} colSpan={4}><span className="font-semibold text-ink">{x.c}</span> · {x.count} {x.count === 1 ? 'invoice' : 'invoices'}{x.rate != null && <span className="text-note"> · 1 {cur} = {x.rate.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')} {x.c} · = {money(usd(x.invoiced, x.c))} {cur}</span>}</td>
+                      <td className={TD}><span className="relative right-3">{money(x.invoiced)} {x.c}</span></td><td className={TD}><span className="relative right-2">{money(x.paid)} {x.c}</span></td>
+                      <td className={`${TD} ${x.open > 0.005 ? 'text-warn' : ''}`}>{money(x.open)} {x.c}</td><td className={TD} colSpan={2} />
+                    </tr>
+                  ))}
                   {rows.length > 0 && !isAll && (
                     <tr className="text-right font-bold">
-                      <td className={`${TD} text-left`} colSpan={4}>Total · {live.length} {live.length === 1 ? 'invoice' : 'invoices'}{rows.length > live.length ? ` · ${rows.length - live.length} cancelled or proforma left out` : ''}</td>
+                      <td className={`${TD} text-left`} colSpan={4}>Total{showCur ? ` in ${cur}` : ''} · {live.length} {live.length === 1 ? 'invoice' : 'invoices'}{rows.length > live.length ? ` · ${rows.length - live.length} cancelled or proforma left out` : ''}</td>
                       <td className={TD}><span className="relative right-3">{money(t.invoiced)} {cur}</span></td><td className={TD}><span className="relative right-2">{money(t.paid)} {cur}</span></td>
                       <td className={`${TD} ${t.open > 0.005 ? 'text-warn' : ''}`}>{money(t.open)} {cur}</td><td className={TD} colSpan={2} />
                     </tr>
