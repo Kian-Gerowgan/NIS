@@ -6,6 +6,11 @@ import { U } from './Shipments';
 import { agreementPayments, dueMonths } from '../finance';
 import { longDate, money, monthKey, monthLabel, parseAmount, today, uid } from '../util';
 
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const fullMonth = (key: string) => `${FULL_MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`;
+/** The month before a month (YYYY-MM). */
+const monthBefore = (key: string) => { const y = +key.slice(0, 4), m = +key.slice(5, 7); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+
 /** Recurring arrangements that run without invoices: a monthly fee, or a monthly transfer of which a part is passed on. */
 export function Agreements() {
   const { data } = useStore();
@@ -65,10 +70,13 @@ function Card({ a, onEdit }: { a: Agreement; onEdit: () => void }) {
         <div className="flex flex-wrap justify-between items-start gap-3">
           <div className="min-w-0">
             <div className="font-semibold text-ink">{a.title}</div>
-            <div className="text-xs text-note mt-0.5">{[a.party, 'monthly', `since ${monthLabel(a.start)}`, a.end && `until ${monthLabel(a.end)}`].filter(Boolean).join(' · ')}</div>
+            <div className="text-xs text-note mt-0.5">{split
+              ? `${restLabel} - since ${fullMonth(a.start)}${a.end ? ` · until ${fullMonth(a.end)}` : ''}`
+              : [a.party, 'monthly', `since ${monthLabel(a.start)}`, a.end && `until ${monthLabel(a.end)}`].filter(Boolean).join(' · ')}</div>
           </div>
           <div className="flex items-center gap-2">
             <span className={`px-2.5 py-0.5 rounded-full border text-[12px] ${split ? 'border-priv/40 text-priv-strong' : 'border-biz/40 text-biz-strong'}`}>{split ? 'Private agreement' : 'Business'}</span>
+            {split && <button type="button" className="btn btn-ghost btn-sm" title={`Add ${monthLabel(monthBefore(a.start))} to the list`} onClick={() => saveItem('agreements', { ...a, start: monthBefore(a.start) })}>{Icon.plus}Add</button>}
             <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>Edit</button>
           </div>
         </div>
