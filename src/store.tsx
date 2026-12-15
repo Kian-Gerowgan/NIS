@@ -8,7 +8,7 @@ import { norm, today, uid } from './util';
 import { useDriveSync, type Sync } from './sync';
 
 const KEY = 'nl:data:v1';
-export type ItemList = 'projects' | 'deals' | 'incomeSources' | 'settlementEntries' | 'openItems' | 'invoices' | 'invoiceBook' | 'budgets' | 'agreements' | 'documents' | 'obligations' | 'asks' | 'news' | 'thirdParty';
+export type ItemList = 'projects' | 'deals' | 'incomeSources' | 'settlementEntries' | 'openItems' | 'invoices' | 'invoiceBook' | 'budgets' | 'agreements' | 'documents' | 'obligations' | 'asks' | 'news' | 'thirdParty' | 'nexusNotes';
 
 function load(): Data {
   try {

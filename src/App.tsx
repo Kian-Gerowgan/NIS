@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { useStore } from './store';
 import { useUpdateCheck } from './updates';
 import { Icon, Modal, QuestionHost } from './ui';
-import { money, shortDate, toAed } from './util';
+import { money, shortDate, toAed, today, uid } from './util';
 import { Transactions } from './pages/Transactions';
 import { Review } from './pages/Review';
 import { Import } from './pages/Import';
@@ -129,7 +129,7 @@ const MOBILE_TABS: NavItem[] = [
 const MORE_PAGES: Page[] = ['news', 'ask', 'invoices', 'margin', 'budgets', 'cashflow', 'accounts', 'settlement', 'spending', 'review', 'agreements', 'documents', 'thirdparties', 'import', 'settings'];
 
 export function App() {
-  const { data, sync, saveItem, setType } = useStore();
+  const { data, sync, saveItem, setType, deleteItems } = useStore();
   const [page, setPage] = useState<Page>(fromHash);
   const [sub, setSub] = useState<string[]>(subFromHash);
   const upd = useUpdateCheck();
@@ -392,7 +392,7 @@ export function App() {
       </div>
 
       {nexusOpen && <Resizer label="NEXUS-01 panel width" side="right" value={nexusW} min={280} max={560} onChange={setNexusW} onReset={() => setNexusW(nexusDefault())} />}
-      <NexusPanel book={() => bookText(data)} readPlan={text => readPlan(text, data)} applyPlan={plan => { const c = carryOut(plan, data); c.invoices.forEach(i => saveItem('invoiceBook', i)); c.third.forEach(x => saveItem('thirdParty', x)); if (c.business.length) setType(c.business, 'B'); if (c.private.length) setType(c.private, 'P'); }} width={nexusW} open={nexusOpen} onClose={() => setNexusOpen(false)} app="NFI" page={page} shareable={page === 'invoices' || page === 'budgets' || page === 'earnings'} pageLabel={(page === 'earnings' && projects.find(p => p.id === sub[0])?.name) || NAV_GROUPS.flatMap(g => g.items).find(n => n.p === page)?.label || 'More'} />
+      <NexusPanel book={() => bookText(data)} readPlan={text => readPlan(text, data)} applyPlan={plan => { const c = carryOut(plan, data); c.invoices.forEach(i => saveItem('invoiceBook', i)); c.third.forEach(x => saveItem('thirdParty', x)); if (c.business.length) setType(c.business, 'B'); if (c.private.length) setType(c.private, 'P'); if (c.forget.length) deleteItems('nexusNotes', c.forget); }} remember={notes => notes.forEach(text => saveItem('nexusNotes', { id: uid('note'), date: today(), text }))} width={nexusW} open={nexusOpen} onClose={() => setNexusOpen(false)} app="NFI" page={page} shareable={page === 'invoices' || page === 'budgets' || page === 'earnings'} pageLabel={(page === 'earnings' && projects.find(p => p.id === sub[0])?.name) || NAV_GROUPS.flatMap(g => g.items).find(n => n.p === page)?.label || 'More'} />
 
       {fetching && <FetchData go={go} onClose={() => setFetching(null)} tick={fetching.tick} error={fetching.error} />}
       <QuestionHost />

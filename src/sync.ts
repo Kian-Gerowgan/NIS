@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS, emptyData } from './sample';
 import { today } from './util';
 
 type Item = { id: string };
-const LISTS = ['accounts', 'transactions', 'statements', 'rules', 'reference', 'projects', 'deals', 'incomeSources', 'settlementEntries', 'openItems', 'invoices', 'invoiceBook', 'budgets', 'agreements', 'documents', 'obligations', 'asks', 'news', 'thirdParty'] as const;
+const LISTS = ['accounts', 'transactions', 'statements', 'rules', 'reference', 'projects', 'deals', 'incomeSources', 'settlementEntries', 'openItems', 'invoices', 'invoiceBook', 'budgets', 'agreements', 'documents', 'obligations', 'asks', 'news', 'thirdParty', 'nexusNotes'] as const;
 type ListKey = typeof LISTS[number];
 
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'needs-auth' | 'offline' | 'error';
@@ -32,7 +32,7 @@ const saveMeta = (m: Meta) => { try { localStorage.setItem(META_KEY, JSON.string
 
 const strip = (d: Partial<Data>): Data => ({
   version: 1, accounts: d.accounts || [], transactions: d.transactions || [], statements: d.statements || [], rules: d.rules || [], reference: d.reference || [],
-  projects: d.projects || [], deals: d.deals || [], incomeSources: d.incomeSources || [], settlementEntries: d.settlementEntries || [], openItems: d.openItems || [], invoices: d.invoices || [], invoiceBook: d.invoiceBook || [], budgets: d.budgets || [], agreements: d.agreements || [], documents: d.documents || [], obligations: d.obligations || [], asks: d.asks || [], news: d.news || [], thirdParty: d.thirdParty || [],
+  projects: d.projects || [], deals: d.deals || [], incomeSources: d.incomeSources || [], settlementEntries: d.settlementEntries || [], openItems: d.openItems || [], invoices: d.invoices || [], invoiceBook: d.invoiceBook || [], budgets: d.budgets || [], agreements: d.agreements || [], documents: d.documents || [], obligations: d.obligations || [], asks: d.asks || [], news: d.news || [], thirdParty: d.thirdParty || [], nexusNotes: d.nexusNotes || [],
   settings: d.settings || DEFAULT_SETTINGS, deleted: d.deleted || {},
 });
 const canon = (d?: Partial<Data>) => (d ? JSON.stringify([...LISTS.map(k => d[k] || []), d.settings || null, d.deleted || {}]) : '');

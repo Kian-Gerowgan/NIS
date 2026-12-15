@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './ui';
 import { ACTION_HELP, shownText, type Planned } from './nexusActions';
 
-type Msg = { id: number; from: 'you' | 'nexus'; text: string; error?: boolean; sent?: string; /** Changes the answer proposes, and what became of them. */ plan?: Planned[]; rejected?: number; planState?: 'applied' | 'discarded' };
+type Msg = { id: number; from: 'you' | 'nexus'; text: string; error?: boolean; sent?: string; /** Changes the answer proposes, and what became of them. */ plan?: Planned[]; rejected?: number; planState?: 'applied' | 'discarded'; /** Notes the answer added to the assistant's memory. */ remembered?: string[] };
 
 // The preview hands questions to the gateway through its own dev server. A published copy has no such helper and
 // talks to the gateway directly, at the address typed in under Settings; that address is kept in this browser only.
@@ -24,6 +24,12 @@ export const unreachable = () => (NEEDS_GATEWAY
 const TOKEN_KEY = 'nl:nexus-token';
 const SHARE_KEY = 'nl:nexus-share';
 const SHARE_ALL_KEY = 'nl:nexus-share-all';
+// The conversation is kept in this browser, so a reload does not empty it.
+const CHAT_KEY = 'nl:nexus-chat';
+const KEEP_MSGS = 80;
+/** How many of the latest messages go to the gateway with a new question. */
+const SEND_MSGS = 16;
+const loadChat = (): Msg[] => { try { const v = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); return Array.isArray(v) ? v.filter(m => m && typeof m.text === 'string' && m.text) : []; } catch { return []; } };
 const MAX_LINES = 200;
 
 // What is on screen right now, as text: tiles, then tables with one row per line. Nothing that is filtered
@@ -393,8 +399,9 @@ function PlanCard({ m, busy, onApply, onDiscard }: { m: Msg; busy: boolean; onAp
   );
 }
 
-export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, width, book, readPlan, applyPlan }: { open: boolean; width: number; onClose: () => void; app: string; page: string; pageLabel: string; shareable: boolean; /** Everything the app holds, as text; read when a question is sent. */ book?: () => { text: string; tx: number; txCut: boolean }; /** Checks the proposals at the end of an answer against the data. */ readPlan?: (text: string) => { plan: Planned[]; rejected: number }; /** Enters confirmed proposals. */ applyPlan?: (plan: Planned[]) => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, width, book, readPlan, applyPlan, remember }: { open: boolean; width: number; onClose: () => void; app: string; page: string; pageLabel: string; shareable: boolean; /** Everything the app holds, as text; read when a question is sent. */ book?: () => { text: string; tx: number; txCut: boolean }; /** Checks the proposals at the end of an answer against the data. */ readPlan?: (text: string) => { plan: Planned[]; rejected: number; notes: string[] }; /** Keeps notes for later conversations. */ remember?: (notes: string[]) => void; /** Enters confirmed proposals. */ applyPlan?: (plan: Planned[]) => void }) {
+  const [msgs, setMsgs] = useState<Msg[]>(loadChat);
+  useEffect(() => { try { localStorage.setItem(CHAT_KEY, JSON.stringify(msgs.filter(m => m.text).slice(-KEEP_MSGS))); } catch { /* storage full or blocked */ } }, [msgs]);
   const [text, setText] = useState('');
   const token = useNexusToken();
   const name = useNexusName().trim();
@@ -418,10 +425,10 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
   // Local development only: shows a given text as an answer without asking the gateway, to check how it is read.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    const on = (e: Event) => { const text = String((e as CustomEvent).detail || ''); setMsgs(all => [...all, { id: Date.now(), from: 'nexus', text, ...(readPlan ? readPlan(text) : {}) }]); };
+    const on = (e: Event) => { const text = String((e as CustomEvent).detail || ''); const read = readPlan?.(text); if (read?.notes.length) remember?.(read.notes); setMsgs(all => [...all, { id: Date.now(), from: 'nexus', text, ...(read ? { plan: read.plan, rejected: read.rejected, remembered: read.notes } : {}) }]); };
     window.addEventListener('nl:nexus-demo', on);
     return () => window.removeEventListener('nl:nexus-demo', on);
-  }, [readPlan]);
+  }, [readPlan, remember]);
 
   // A new or removed token (also from the Settings page) ends a running answer and asks the gateway afresh.
   useEffect(() => { model.current = ''; if (!token) stop.current?.abort(); }, [token]);
@@ -478,14 +485,14 @@ ${all.text}
 --- PAGE ---
 ${pageData.text}
 --- END OF PAGE ---` : ''}` },
-            ...history.map(m => ({ role: m.from === 'you' ? 'user' : 'assistant', content: m.text })),
+            ...history.slice(-SEND_MSGS).map(m => ({ role: m.from === 'you' ? 'user' : 'assistant', content: m.text })),
           ],
         }),
       });
       if (!r.ok || !r.body) throw new Error(explain(r.status));
       const reader = r.body.getReader();
       const dec = new TextDecoder();
-      let buf = '';
+      let buf = '', full = '';
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -497,11 +504,14 @@ ${pageData.text}
           if (!data || data === '[DONE]') continue;
           try {
             const piece = JSON.parse(data)?.choices?.[0]?.delta?.content;
+            if (typeof piece === 'string' && piece) full += piece;
             if (typeof piece === 'string' && piece) patch(m => ({ ...m, text: m.text + piece }));
           } catch { /* a line that is not JSON carries no text */ }
         }
       }
-      patch(m => (m.text ? (all && readPlan ? { ...m, ...readPlan(m.text) } : m) : { ...m, text: 'NEXUS-01 sent an empty answer.', error: true }));
+      const read = all && readPlan && full ? readPlan(full) : null;
+      if (read?.notes.length) remember?.(read.notes);
+      patch(m => (m.text ? (read ? { ...m, plan: read.plan, rejected: read.rejected, remembered: read.notes } : m) : { ...m, text: 'NEXUS-01 sent an empty answer.', error: true }));
     } catch (e) {
       if (ctrl.signal.aborted) patch(m => ({ ...m, text: m.text || 'Stopped.', error: !m.text }));
       else patch(m => ({ ...m, error: true, text: e instanceof TypeError ? unreachable() : (e as Error).message }));
@@ -522,7 +532,7 @@ ${pageData.text}
         </div>
         <button type="button" aria-label="Close NEXUS-01" onClick={onClose} className="absolute top-2 right-2 w-9 h-9 flex items-center justify-center rounded-md text-ink/80 bg-bg/50 hover:text-ink hover:bg-bg/80">{Icon.close}</button>
       </div>
-      <div className="flex-none px-4 py-1.5 border-b border-line bg-card text-[12px] text-muted truncate">On screen: {app} · {pageLabel}</div>
+      <div className="flex-none flex items-center gap-2 px-4 py-1.5 border-b border-line bg-card text-[12px] text-muted"><span className="truncate">On screen: {app} · {pageLabel}</span>{msgs.length > 0 && !busy && <button type="button" className="ml-auto flex-none underline underline-offset-2 hover:text-ink" title="Empties the conversation in this browser. Notes NEXUS-01 has kept stay." onClick={() => setMsgs([])}>New conversation</button>}</div>
 
       {!token ? (
         <form className="flex-1 overflow-auto px-4 py-4 flex flex-col justify-center gap-3 text-[13px]" onSubmit={e => { e.preventDefault(); saveToken(); }}>
@@ -575,7 +585,7 @@ ${pageData.text}
                   <div className="px-3 py-2 rounded-xl bg-white/[.07] whitespace-pre-wrap">{m.text}</div>
                   {m.sent && <div className="text-[12px] text-note text-right">{m.sent}</div>}
                 </div>
-              : <div key={m.id} className={`max-w-[92%] pl-3 border-l-2 ${m.error ? 'border-danger/60 text-muted' : 'border-nx/50 text-soft'}`}>{m.text ? (m.error ? m.text : <><Markdown text={shownText(m.text) || 'Proposed changes:'} />{(m.plan?.length || m.rejected) ? <PlanCard m={m} busy={busy} onApply={() => { if (m.plan && applyPlan) { applyPlan(m.plan); setMsgs(all => all.map(x => (x.id === m.id ? { ...x, planState: 'applied' } : x))); } }} onDiscard={() => setMsgs(all => all.map(x => (x.id === m.id ? { ...x, planState: 'discarded' } : x)))} /> : null}</>) : <span className="text-note">NEXUS-01 is answering…</span>}</div>))}
+              : <div key={m.id} className={`max-w-[92%] pl-3 border-l-2 ${m.error ? 'border-danger/60 text-muted' : 'border-nx/50 text-soft'}`}>{m.text ? (m.error ? m.text : <><Markdown text={shownText(m.text) || (m.plan?.length ? 'Proposed changes:' : 'Noted.')} />{m.remembered?.length ? <div className="mt-1.5 text-[12px] text-note">{m.remembered.map((n, i) => <div key={i}>Remembered: {n}</div>)}</div> : null}{(m.plan?.length || m.rejected) ? <PlanCard m={m} busy={busy} onApply={() => { if (m.plan && applyPlan) { applyPlan(m.plan); setMsgs(all => all.map(x => (x.id === m.id ? { ...x, planState: 'applied' } : x))); } }} onDiscard={() => setMsgs(all => all.map(x => (x.id === m.id ? { ...x, planState: 'discarded' } : x)))} /> : null}</>) : <span className="text-note">NEXUS-01 is answering…</span>}</div>))}
             <div ref={end} />
           </div>
 

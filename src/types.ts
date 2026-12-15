@@ -269,6 +269,9 @@ export interface ThirdPartyPayment {
   note?: string;
 }
 
+/** A lasting note of the assistant: a preference, a correction, who someone is. */
+export interface NexusNote { id: string; /** YYYY-MM-DD */ date: string; text: string }
+
 /** What a news entry is about: an existing project, new business, sourcing, or the company in general. */
 export type NewsCat = 'project' | 'new' | 'sourcing' | 'company';
 /** An entry of the News room: short news about the company. source is empty for entries written by hand. */
@@ -408,6 +411,8 @@ export interface Data {
   asks?: AskItem[];
   /** Entries of the News room. */
   news?: NewsItem[];
+  /** What NEXUS-01 was told to keep in mind, across conversations and devices. */
+  nexusNotes?: NexusNote[];
   /** Payments made for others (page "Third parties"). */
   thirdParty?: ThirdPartyPayment[];
   settings: Settings;

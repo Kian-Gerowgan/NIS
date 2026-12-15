@@ -95,6 +95,8 @@ export function Settings() {
 
 /** Whether the assistant has a gateway token in this browser, and the way to remove it. */
 function NexusConnection() {
+  const { data, deleteItems } = useStore();
+  const notes = data.nexusNotes || [];
   const token = useNexusToken();
   const name = useNexusName();
   const gateway = useNexusGateway();
@@ -122,6 +124,18 @@ function NexusConnection() {
         <input className="input" value={name} onChange={e => setNexusName(e.target.value)} autoComplete="off" />
         <span className="text-xs text-note">NEXUS-01 greets you with it. Kept in this browser only and not sent anywhere.</span>
       </label>
+      <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+        <span className="text-xs text-muted">What NEXUS-01 keeps in mind · {notes.length} {notes.length === 1 ? 'note' : 'notes'}</span>
+        <span className="text-xs text-note">Notes it wrote down while you talked: preferences, corrections, who someone is. They go along with every question, are saved with your data, and so are the same on every device. The conversation itself is kept in this browser only.</span>
+        {notes.length === 0 && <span className="text-[13px] text-muted">Nothing yet. Tell NEXUS-01 what it should remember.</span>}
+        {notes.map(n => (
+          <div key={n.id} className="flex items-start gap-2 text-[13px]">
+            <span className="tnum flex-none text-note">{n.date}</span>
+            <span className="flex-1 min-w-0">{n.text}</span>
+            <button type="button" className="flex-none text-note underline underline-offset-2 hover:text-danger" onClick={() => deleteItems('nexusNotes', [n.id])}>Forget</button>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

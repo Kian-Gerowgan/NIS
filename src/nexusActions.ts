@@ -14,7 +14,8 @@ export type Planned =
   | { do: 'invoice'; id: string; set: Partial<Pick<InvoiceRecord, 'party' | 'number' | 'date' | 'currency' | 'gross' | 'country' | 'comment'>>; label: string }
   | { do: 'third_add'; item: ThirdPartyPayment; label: string }
   | { do: 'third_settle'; id: string; date: string; amount?: number; label: string }
-  | { do: 'sort'; id: string; type: 'B' | 'P'; label: string };
+  | { do: 'sort'; id: string; type: 'B' | 'P'; label: string }
+  | { do: 'forget'; id: string; label: string };
 
 /** The part of the instructions that tells the assistant how to propose changes. */
 export const ACTION_HELP = `You can propose changes to the data, but you cannot make them yourself: the app shows your proposals to the user, who enters them with one click on "Apply". When the user asks you to enter, correct, mark or sort something, say in one or two sentences what you propose and end your answer with a line "${MARK}" followed by one JSON array and nothing after it. Never say that something has been entered or saved. Allowed entries, with ids taken only from the data below:
@@ -23,7 +24,8 @@ export const ACTION_HELP = `You can propose changes to the data, but you cannot 
 {"do":"third_add","forWhom":"..","paidTo":"..","amount":0,"currency":"AED","date":"YYYY-MM-DD","note":"<optional>"} adds a payment made for someone else
 {"do":"third_settle","id":"<third party id>","date":"YYYY-MM-DD","amount":<leave out when all of it came back>} marks such a payment as settled
 {"do":"sort","id":"<transaction id>","type":"B" or "P"} sorts a transaction as business (B) or private (P)
-You cannot delete anything. If a change is not in this list, say that the user has to make it in the app.`;
+{"do":"forget","id":"<note id>"} removes one of your notes
+You cannot delete anything else. Apart from these, you keep notes: {"do":"remember","text":"<one short sentence>"} is saved at once, without a click, and you get all notes back with every later question, also in new conversations. Add one on your own whenever the user states a lasting preference, corrects you, or explains who a counterparty is or how something is to be treated; not for things that are already in the data, and never for passwords, tokens or account numbers. If a change is not in this list, say that the user has to make it in the app.`;
 
 const realDay = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 const day = (iso: string) => `${iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}`;
@@ -36,20 +38,29 @@ const paidOf = (i: InvoiceRecord) => (i.payments?.length ? i.payments.reduce((t,
 export const shownText = (text: string) => { const i = text.lastIndexOf(MARK); return (i < 0 ? text : text.slice(0, i)).trimEnd(); };
 
 /** Reads the proposals at the end of an answer and keeps those that fit the data. */
-export function readPlan(text: string, d: Data): { plan: Planned[]; rejected: number } {
+export function readPlan(text: string, d: Data): { plan: Planned[]; rejected: number; notes: string[] } {
   const at = text.lastIndexOf(MARK);
-  if (at < 0) return { plan: [], rejected: 0 };
+  if (at < 0) return { plan: [], rejected: 0, notes: [] };
   const raw = text.slice(at + MARK.length);
   let list: unknown;
-  try { list = JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1)); } catch { return { plan: [], rejected: 1 }; }
-  if (!Array.isArray(list)) return { plan: [], rejected: 1 };
+  try { list = JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1)); } catch { return { plan: [], rejected: 1, notes: [] }; }
+  if (!Array.isArray(list)) return { plan: [], rejected: 1, notes: [] };
+  const notes: string[] = [];
+  const known = new Set((d.nexusNotes || []).map(x => x.text.toLowerCase()));
   const plan: Planned[] = [];
   let rejected = 0;
   for (const x of list.slice(0, 200) as Record<string, unknown>[]) {
+    if (x && x.do === 'remember') {
+      const note = str(x.text, 300);
+      // Nothing that looks like a secret or an account number is kept.
+      if (!note || /password|passwort|token|api[ _-]?key|\b[A-Z]{2}\d{2}[A-Z0-9]{10,}\b/i.test(note)) rejected++;
+      else if (!known.has(note.toLowerCase())) { known.add(note.toLowerCase()); notes.push(note); }
+      continue;
+    }
     const p = check(x, d, plan);
     if (p) plan.push(p); else rejected++;
   }
-  return { plan, rejected };
+  return { plan, rejected, notes };
 }
 
 function check(x: Record<string, unknown>, d: Data, before: Planned[]): Planned | null {
@@ -94,6 +105,10 @@ function check(x: Record<string, unknown>, d: Data, before: Planned[]): Planned 
     const amount = num(x.amount) ? x.amount : undefined;
     return { do: 'third_settle', id: t.id, date: x.date, amount, label: `Third parties · settled · ${t.forWhom} to ${t.paidTo} · ${money(amount ?? t.amount)} ${t.currency} · ${day(x.date)}` };
   }
+  if (x.do === 'forget') {
+    const note = (d.nexusNotes || []).find(v => v.id === x.id);
+    return note ? { do: 'forget', id: note.id, label: `Forget the note · ${note.text}` } : null;
+  }
   if (x.do === 'sort') {
     const t = d.transactions.find(v => v.id === x.id);
     if (!t || (x.type !== 'B' && x.type !== 'P')) return null;
@@ -104,9 +119,9 @@ function check(x: Record<string, unknown>, d: Data, before: Planned[]): Planned 
 
 /** What "Apply" enters: the changed invoices and third-party payments, and the transactions to sort. Works on
  *  the data as it is at the click, so several proposals for the same invoice add up. */
-export function carryOut(plan: Planned[], d: Data): { invoices: InvoiceRecord[]; third: ThirdPartyPayment[]; business: string[]; private: string[] } {
+export function carryOut(plan: Planned[], d: Data): { invoices: InvoiceRecord[]; third: ThirdPartyPayment[]; business: string[]; private: string[]; forget: string[] } {
   const inv = new Map<string, InvoiceRecord>(), third = new Map<string, ThirdPartyPayment>();
-  const business: string[] = [], priv: string[] = [];
+  const business: string[] = [], priv: string[] = [], forget: string[] = [];
   const invoice = (id: string) => inv.get(id) || (d.invoiceBook || []).find(v => v.id === id);
   for (const p of plan) {
     if (p.do === 'pay') {
@@ -121,9 +136,11 @@ export function carryOut(plan: Planned[], d: Data): { invoices: InvoiceRecord[];
     } else if (p.do === 'third_settle') {
       const t = third.get(p.id) || (d.thirdParty || []).find(v => v.id === p.id);
       if (t) third.set(t.id, { ...t, settled: true, settledDate: p.date, settledAmount: p.amount });
+    } else if (p.do === 'forget') {
+      forget.push(p.id);
     } else if (p.do === 'sort') {
       (p.type === 'B' ? business : priv).push(p.id);
     }
   }
-  return { invoices: [...inv.values()], third: [...third.values()], business, private: priv };
+  return { invoices: [...inv.values()], third: [...third.values()], business, private: priv, forget };
 }

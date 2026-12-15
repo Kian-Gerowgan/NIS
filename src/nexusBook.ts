@@ -21,6 +21,8 @@ export function bookText(d: Data): { text: string; tx: number; txCut: boolean } 
 
   out.push(`Today: ${today()}. Rates (AED per unit): ${Object.entries(d.settings.rates).map(([c, r]) => `${c} ${r}`).join(', ')}. Totals currency: ${d.settings.settleCurrency || 'USD'}.`);
 
+  part('YOUR NOTES FROM EARLIER CONVERSATIONS (what the user asked you to keep in mind; follow them)', 'id | date | note', (d.nexusNotes || []).map(x => row(x.id, x.date, x.text)));
+
   let sets = '';
   try { sets = setsAsText(companySets(d).sets); } catch { /* figures that cannot be worked out are left out */ }
   if (sets) out.push(`# COMPANY FIGURES AS NFI WORKS THEM OUT\n${sets}`);
