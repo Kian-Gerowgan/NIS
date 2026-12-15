@@ -617,7 +617,7 @@ ${pageData.text}
             <div ref={end} />
           </div>
 
-          <form className="flex-none p-3 border-t border-line safe-bottom" onSubmit={e => { e.preventDefault(); void send(); }}>
+          <form className="flex-none p-3 border-t border-line" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1.5rem)" }} onSubmit={e => { e.preventDefault(); void send(); }}>
             <label className={`flex items-center gap-2 mb-2 text-[12px] ${shareable ? 'text-muted cursor-pointer' : 'text-note'}`}>
               <input type="checkbox" className="accent-[rgb(var(--nx))]" checked={share && shareable} disabled={!shareable} onChange={toggleShare} />
               {shareable ? `Share this page (${pageLabel}) with the question` : 'This page is not shared with NEXUS-01'}
