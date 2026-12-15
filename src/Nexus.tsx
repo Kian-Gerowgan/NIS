@@ -5,9 +5,10 @@
 // the user has the switch on, the text of the page as it is on screen goes along too. Read-only.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './ui';
+import { DOC_TYPES, readAttachment, type Attachment } from './nexusFiles';
 import { ACTION_HELP, shownText, type Planned } from './nexusActions';
 
-type Msg = { id: number; from: 'you' | 'nexus'; text: string; error?: boolean; sent?: string; /** Changes the answer proposes, and what became of them. */ plan?: Planned[]; rejected?: number; planState?: 'applied' | 'discarded'; /** Notes the answer added to the assistant's memory. */ remembered?: string[] };
+type Msg = { id: number; from: 'you' | 'nexus'; text: string; error?: boolean; sent?: string; /** Changes the answer proposes, and what became of them. */ plan?: Planned[]; rejected?: number; planState?: 'applied' | 'discarded'; /** Notes the answer added to the assistant's memory. */ remembered?: string[]; /** Files sent with a question: the text read from documents is kept, pictures only until the page is reloaded. */ files?: { name: string; note: string; text?: string }[] };
 
 // The preview hands questions to the gateway through its own dev server. A published copy has no such helper and
 // talks to the gateway directly, at the address typed in under Settings; that address is kept in this browser only.
@@ -419,6 +420,22 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
   const stop = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  // Files waiting to go with the next question, and the pictures of earlier questions (kept until a reload).
+  const [files, setFiles] = useState<Attachment[]>([]);
+  const [menu, setMenu] = useState(false);
+  const [fileNote, setFileNote] = useState('');
+  const [reading, setReading] = useState(false);
+  const pictures = useRef(new Map<number, string[]>());
+  const pickDoc = useRef<HTMLInputElement>(null), pickPhoto = useRef<HTMLInputElement>(null), pickCamera = useRef<HTMLInputElement>(null);
+  const addFiles = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setFileNote(''); setReading(true);
+    for (const file of [...list].slice(0, 6)) {
+      try { const a = await readAttachment(file); setFiles(all => [...all, a].slice(0, 6)); }
+      catch (e) { setFileNote((e as Error).message || `${file.name} could not be read.`); }
+    }
+    setReading(false);
+  };
   useEffect(() => { if (open) input.current?.focus(); }, [open, token]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
   useEffect(() => () => stop.current?.abort(), []);
@@ -441,8 +458,9 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
 
   // Sends what is typed, or the suggestion that was clicked. Either way the page goes along only if the switch is on.
   const send = async (ask?: string) => {
-    const t = (ask ?? text).trim();
-    if (!t || busy || !token) return;
+    const withFiles = ask ? [] : files;
+    const t = (ask ?? text).trim() || (withFiles.length ? 'Look at the attached file.' : '');
+    if (!t || busy || reading || !token) return;
     // On the page Ask NEXUS-01 the answer belongs on the page, large and with its chart: the question is handed over.
     if (page === 'ask') {
       setMsgs([...msgs, { id: Date.now(), from: 'you', text: t }, { id: Date.now() + 1, from: 'nexus', text: 'Answered on the page.' }]);
@@ -455,7 +473,10 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
     const pageData = share && shareable ? readPage() : null;
     const all = shareAll && book ? book() : null;
     const sent = [all && `all ${app} data${all.txCut ? ` · newest ${all.tx} transactions` : ''}`, pageData && `${pageLabel} as on screen · ${pageData.rows} table rows${pageData.cut ? ` · cut to the first ${MAX_LINES} lines` : ''}`].filter(Boolean).join(' · ');
-    const history = [...msgs.filter(m => !m.error), { id: Date.now(), from: 'you' as const, text: t, sent: sent ? `Sent with it: ${sent}` : undefined }];
+    const history = [...msgs.filter(m => !m.error), { id: Date.now(), from: 'you' as const, text: t, sent: sent ? `Sent with it: ${sent}` : undefined, files: withFiles.length ? withFiles.map(a => ({ name: a.name, note: a.note, text: a.text })) : undefined }];
+    const shots = withFiles.flatMap(a => a.images || []);
+    if (shots.length) pictures.current.set(history[history.length - 1].id, shots);
+    setFiles([]); setMenu(false); setFileNote('');
     setMsgs([...msgs, history[history.length - 1], { id: replyId, from: 'nexus', text: '' }]);
     setText('');
     window.dispatchEvent(new Event('nl:nexus-nod')); // the figure bows: understood
@@ -485,11 +506,17 @@ ${all.text}
 --- PAGE ---
 ${pageData.text}
 --- END OF PAGE ---` : ''}` },
-            ...history.slice(-SEND_MSGS).map(m => ({ role: m.from === 'you' ? 'user' : 'assistant', content: m.text })),
+            ...history.slice(-SEND_MSGS).map(m => {
+              // A document goes along as text; a photo or scan as a picture, as long as this page has not been reloaded.
+              const docs = (m.files || []).map(a => (a.text ? `\n\n--- FILE ${a.name} ---\n${a.text}\n--- END OF FILE ---` : `\n\n[Attached picture: ${a.name}]`)).join('');
+              const pics = pictures.current.get(m.id) || [];
+              const body = m.text + docs;
+              return { role: m.from === 'you' ? 'user' : 'assistant', content: pics.length ? [{ type: 'text', text: body }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : body };
+            }),
           ],
         }),
       });
-      if (!r.ok || !r.body) throw new Error(explain(r.status));
+      if (!r.ok || !r.body) throw new Error(r.status === 413 ? 'The files are too large for the gateway. Send fewer or smaller ones.' : shots.length && [400, 415, 422].includes(r.status) ? `The gateway did not accept the picture (${r.status}). Documents with text work; for photos the gateway has to allow pictures.` : explain(r.status));
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = '', full = '';
@@ -583,6 +610,7 @@ ${pageData.text}
             {msgs.map(m => (m.from === 'you'
               ? <div key={m.id} className="self-end max-w-[85%] flex flex-col items-end gap-1">
                   <div className="px-3 py-2 rounded-xl bg-white/[.07] whitespace-pre-wrap">{m.text}</div>
+                  {m.files?.map((a, i) => <div key={i} className="text-[12px] text-note text-right">Attached: {a.name} · {a.note}</div>)}
                   {m.sent && <div className="text-[12px] text-note text-right">{m.sent}</div>}
                 </div>
               : <div key={m.id} className={`max-w-[92%] pl-3 border-l-2 ${m.error ? 'border-danger/60 text-muted' : 'border-nx/50 text-soft'}`}>{m.text ? (m.error ? m.text : <><Markdown text={shownText(m.text) || (m.plan?.length ? 'Proposed changes:' : 'Noted.')} />{m.remembered?.length ? <div className="mt-1.5 text-[12px] text-note">{m.remembered.map((n, i) => <div key={i}>Remembered: {n}</div>)}</div> : null}{(m.plan?.length || m.rejected) ? <PlanCard m={m} busy={busy} onApply={() => { if (m.plan && applyPlan) { applyPlan(m.plan); setMsgs(all => all.map(x => (x.id === m.id ? { ...x, planState: 'applied' } : x))); } }} onDiscard={() => setMsgs(all => all.map(x => (x.id === m.id ? { ...x, planState: 'discarded' } : x)))} /> : null}</>) : <span className="text-note">NEXUS-01 is answering…</span>}</div>))}
@@ -598,7 +626,24 @@ ${pageData.text}
               <input type="checkbox" className="accent-[rgb(var(--nx))]" checked={shareAll} onChange={toggleShareAll} />
               Share all {app} data, private included
             </label>}
-            <div className="flex items-end gap-2 rounded-xl border border-edge bg-card px-3 py-2 focus-within:border-nx">
+            {(files.length > 0 || reading || fileNote) && <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px]">
+              {files.map(a => <span key={a.id} className="inline-flex items-center gap-1.5 max-w-full rounded-md border border-edge bg-card px-2 py-1 text-soft"><span className="truncate max-w-[14rem]">{a.name}</span><span className="text-note">{a.note}</span><button type="button" aria-label={`Remove ${a.name}`} className="text-note hover:text-danger" onClick={() => setFiles(all => all.filter(x => x.id !== a.id))}>×</button></span>)}
+              {reading && <span className="text-note">Reading the file…</span>}
+              {fileNote && <span className="text-warn">{fileNote}</span>}
+            </div>}
+            <input ref={pickDoc} type="file" hidden multiple accept={DOC_TYPES} onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
+            <input ref={pickPhoto} type="file" hidden multiple accept="image/*" onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
+            <input ref={pickCamera} type="file" hidden accept="image/*" capture="environment" onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
+            <div className="relative flex items-end gap-2 rounded-xl border border-edge bg-card px-3 py-2 focus-within:border-nx">
+              {menu && <div role="menu" className="absolute left-0 bottom-full mb-2 z-10 min-w-[11rem] rounded-lg border border-edge bg-card shadow-lift p-1 text-[13px]">
+                {([['Document', 'PDF, table or text', pickDoc], ['Photo', 'A picture from this device', pickPhoto], ['Camera', 'Take a photo now', pickCamera]] as const).map(([label, hint, ref]) => (
+                  <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-md hover:bg-white/[.06]" onClick={() => { setMenu(false); ref.current?.click(); }}>
+                    <div className="text-ink">{label}</div><div className="text-[12px] text-note">{hint}</div>
+                  </button>))}
+              </div>}
+              <button type="button" aria-label="Attach a document or photo" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(v => !v)} className="w-8 h-8 flex-none flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-white/[.06]">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
               <textarea ref={input} rows={2} aria-label="Message to NEXUS-01" placeholder="Ask NEXUS-01" value={text} onChange={e => setText(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
                 className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[13px] text-ink placeholder:text-note" />

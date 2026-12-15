@@ -266,7 +266,7 @@ export function parseGeneric(rows: unknown[][], header: number, map: ColumnMap, 
 
 /* ---------------- PDF statements (best effort) ---------------- */
 
-async function pdfLines(file: File): Promise<string[]> {
+export async function pdfLines(file: File): Promise<string[]> {
   const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
