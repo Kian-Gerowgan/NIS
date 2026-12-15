@@ -284,7 +284,7 @@ export function spendItems(d: Data, year: string, type: 'B' | 'P') {
   const rates = d.settings.rates;
   const imported = d.transactions.filter(t => t.source === 'import');
   const cutoff = imported.length ? imported.reduce((m, t) => (t.date < m ? t.date : m), imported[0].date) : null;
-  const out: { date: string; payee: string; amount: number; source: 'excel' | 'bank' }[] = [];
+  const out: { date: string; payee: string; amount: number; /** the bank's fees inside the amount */ fee: number; source: 'excel' | 'bank' }[] = [];
   const aside = passedOn(d);
   const inStatements = matchedRefs(d);
   for (const r of d.reference || []) {
@@ -292,12 +292,12 @@ export function spendItems(d: Data, year: string, type: 'B' | 'P') {
     if (/^(AED|USD|EUR|GBP) to (AED|USD|EUR|GBP)/i.test(r.subject)) continue;
     if (/\bexcha?n?ge\b/i.test(r.note || '')) continue;
     if (isOwnAccount(r.subject, d.settings.ownAccounts)) continue;
-    out.push({ date: r.date, payee: r.subject, amount: -convert(r.amount, r.currency, cur, rates), source: 'excel' });
+    out.push({ date: r.date, payee: r.subject, amount: -convert(r.amount, r.currency, cur, rates), fee: 0, source: 'excel' });
   }
   for (const t of d.transactions) {
     if (t.type !== type || t.internal || !t.date.startsWith(year) || (cutoff && t.date < cutoff && t.source !== 'manual')) continue;
     const v = aed(t, rates) - (t.txFee || 0) - (t.fxFee || 0);
-    if (v < 0) out.push({ date: t.date, payee: t.counterparty, amount: -convert(Math.min(0, v + (aside.get(t.id) || 0)), 'AED', cur, rates), source: 'bank' });
+    if (v < 0) out.push({ date: t.date, payee: t.counterparty, amount: -convert(Math.min(0, v + (aside.get(t.id) || 0)), 'AED', cur, rates), fee: convert((t.txFee || 0) + (t.fxFee || 0), 'AED', cur, rates), source: 'bank' });
   }
   return out;
 }

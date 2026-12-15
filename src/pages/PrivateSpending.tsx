@@ -17,20 +17,23 @@ export function PrivateSpending() {
   const years = useMemo(() => [...new Set([today().slice(0, 4), ...(data.reference || []).filter(r => r.type === 'P').map(r => r.date.slice(0, 4)), ...data.transactions.filter(t => t.type === 'P').map(t => t.date.slice(0, 4))])].sort().reverse(), [data]);
   const [year, setYear] = useState(today().slice(0, 4));
   const [all, setAll] = useState(false);
+  const everything = year === 'all';
+  const span = everything ? 'all years' : year;
 
   const c = useMemo(() => {
-    const items = spendItems(data, year, 'P');
-    const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`).map(m => {
+    const items = spendItems(data, everything ? '' : year, 'P');
+    // One row per month of the year, or one per year when all years are shown.
+    const months = (everything ? [...years].reverse() : Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)).map(m => {
       const list = items.filter(x => x.date.startsWith(m));
-      return { m, excel: sum(list.filter(x => x.source === 'excel').map(x => x.amount)), bank: sum(list.filter(x => x.source === 'bank').map(x => x.amount)), count: list.length };
+      return { m, excel: sum(list.filter(x => x.source === 'excel').map(x => x.amount)), bank: sum(list.filter(x => x.source === 'bank').map(x => x.amount)), fees: sum(list.map(x => x.fee)), count: list.length };
     });
     const byPayee = new Map<string, { amount: number; count: number }>();
     for (const x of items) { const e = byPayee.get(x.payee) || { amount: 0, count: 0 }; e.amount += x.amount; e.count += 1; byPayee.set(x.payee, e); }
     const payees = [...byPayee.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
     const total = sum(items.map(x => x.amount));
-    const withData = months.filter(x => x.count).length;
-    return { months, payees, total, count: items.length, avg: withData ? total / withData : 0, withData };
-  }, [data, year]);
+    const withData = new Set(items.map(x => x.date.slice(0, 7))).size;
+    return { months, payees, total, fees: sum(items.map(x => x.fee)), count: items.length, avg: withData ? total / withData : 0, withData };
+  }, [data, year, everything, years]);
   const s = settlement(data);
   const max = Math.max(1, ...c.months.map(x => x.excel + x.bank));
   const U = <span className="kpi-unit">{cur}</span>;
@@ -42,35 +45,36 @@ export function PrivateSpending() {
           <h1 className="m-0 text-2xl font-bold">Private spending</h1>
           <div className="text-note mt-1">What you spent privately through the company account, incl. fees</div>
         </div>
-        <select className="input !w-auto" value={year} onChange={e => setYear(e.target.value)} aria-label="Year">{years.map(y => <option key={y}>{y}</option>)}</select>
+        <select className="input !w-auto" value={year} onChange={e => setYear(e.target.value)} aria-label="Year"><option value="all">All years</option>{years.map(y => <option key={y}>{y}</option>)}</select>
       </div>
 
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
-        <div className="kpi"><div className="kpi-label">Spent in {year}</div><div className="kpi-value text-priv-strong">{money(c.total)}{U}</div><div className="kpi-sub">{c.count} payment{c.count === 1 ? '' : 's'}</div></div>
+        <div className="kpi"><div className="kpi-label">Spent in {span}</div><div className="kpi-value text-priv-strong">{money(c.total)}{U}</div><div className="kpi-sub">{c.count} payment{c.count === 1 ? '' : 's'}{c.fees > 0 && <> · of which fees {money(c.fees)} {cur}</>}</div></div>
         <div className="kpi"><div className="kpi-label">Average per month</div><div className="kpi-value">{money(c.avg)}{U}</div><div className="kpi-sub">over {c.withData} month{c.withData === 1 ? '' : 's'} with spending</div></div>
         <a href="#settlement" className="kpi no-underline text-ink hover:border-edge"><div className="kpi-label">Settlement with Nexium</div><div className={`kpi-value ${s.balance < 0 ? 'text-danger' : 'text-earn-strong'}`}>{money(s.balance, true)}<span className="kpi-unit">{s.cur}</span></div><div className="kpi-sub">all time · your commissions minus this spending</div></a>
       </div>
 
       <section className="bg-card border border-line rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <h2 className="m-0 text-sm font-semibold text-priv-strong">Per month · {year}</h2>
+          <h2 className="m-0 text-sm font-semibold text-priv-strong">{everything ? 'Per year' : `Per month · ${year}`}</h2>
           <span className="text-xs text-note">in {cur} · Excel list before the first imported statement, bank statements from then on</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] border-collapse text-[13px] tnum">
-            <thead><tr className="text-xs text-note text-right"><th className={`${TH} text-left`}>Month</th><th className={TH}>Payments</th><th className={TH}>Spent</th><th className={`${TH} w-[35%]`} aria-hidden="true" /></tr></thead>
+            <thead><tr className="text-xs text-note text-right"><th className={`${TH} text-left`}>{everything ? 'Year' : 'Month'}</th><th className={TH}>Payments</th><th className={TH}>Spent</th><th className={TH}>Of which fees</th><th className={`${TH} w-[30%]`} aria-hidden="true" /></tr></thead>
             <tbody>
               {c.months.map(x => {
                 const v = x.excel + x.bank;
                 return (
                   <tr key={x.m} className="text-right">
-                    <td className={`${TD} text-left`}>{monthLabel(x.m)}</td><td className={`${TD} ${x.count ? '' : 'text-note'}`}>{x.count || '—'}</td>
+                    <td className={`${TD} text-left`}>{everything ? x.m : monthLabel(x.m)}</td><td className={`${TD} ${x.count ? '' : 'text-note'}`}>{x.count || '—'}</td>
                     <td className={`${TD} ${v ? '' : 'text-note'}`}>{v ? money(v) : '—'}</td>
+                    <td className={`${TD} text-note`}>{x.fees ? money(x.fees) : '—'}</td>
                     <td className={TD}><div className="h-1.5 rounded-full bg-line overflow-hidden"><div className="h-full rounded-full bg-priv" style={{ width: `${Math.round((v / max) * 100)}%` }} /></div></td>
                   </tr>
                 );
               })}
-              <tr className="text-right font-bold"><td className={`${TD} text-left`}>{year}</td><td className={TD}>{c.count}</td><td className={`${TD} text-priv-strong`}>{money(c.total)}</td><td className={TD} /></tr>
+              <tr className="text-right font-bold"><td className={`${TD} text-left`}>{everything ? 'All years' : year}</td><td className={TD}>{c.count}</td><td className={`${TD} text-priv-strong`}>{money(c.total)}</td><td className={TD}>{c.fees ? money(c.fees) : '—'}</td><td className={TD} /></tr>
             </tbody>
           </table>
         </div>
@@ -78,10 +82,10 @@ export function PrivateSpending() {
 
       <section className="bg-card border border-line rounded-xl overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <h2 className="m-0 text-sm font-semibold text-priv-strong">Where it went · {year}</h2>
+          <h2 className="m-0 text-sm font-semibold text-priv-strong">Where it went · {span}</h2>
           <span className="text-xs text-note">in {cur} · by payee, largest first</span>
         </div>
-        {c.payees.length === 0 ? <div className="px-4 pb-4 text-[13px] text-note">No private spending in {year}.</div> : (
+        {c.payees.length === 0 ? <div className="px-4 pb-4 text-[13px] text-note">No private spending in {span}.</div> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] border-collapse text-[13px] tnum">
               <thead><tr className="text-xs text-note text-right"><th className={`${TH} text-left`}>Payee</th><th className={TH}>Payments</th><th className={TH}>Spent</th><th className={TH}>Share</th></tr></thead>
