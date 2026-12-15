@@ -95,9 +95,9 @@ function Card({ a, onEdit }: { a: Agreement; onEdit: () => void }) {
 
       {split ? (
         <div className="overflow-x-auto border-t border-line">
-          <table className="w-full min-w-[540px] border-collapse text-[13px] tnum">
+          <table className="w-full min-w-[640px] border-collapse text-[13px] tnum">
             <thead><tr className="text-xs text-muted text-left">
-              <th className={th}>Month</th><th className={th}>Received</th><th className={th}>{restLabel} · {a.currency}</th><th className={th}>Transfer date</th>
+              <th className={th}>Month</th><th className={th}>{money(a.amount)} {a.currency} received</th><th className={th}>{restLabel} · {a.currency}</th><th className={`${th} text-center`}>Paid</th><th className={th}>Transfer date</th>
             </tr></thead>
             <tbody>
               {shown.map(m => {
@@ -106,13 +106,13 @@ function Card({ a, onEdit }: { a: Agreement; onEdit: () => void }) {
                   <tr key={m} className="border-t border-line2">
                     <td className="px-4 py-2 whitespace-nowrap">{monthLabel(m)}</td>
                     <td className="px-4 py-2 whitespace-nowrap">{paid.length ? paid.map(t => <div key={t.id}>{longDate(t.date)}</div>) : <span className={covered.has(m) ? 'text-warn' : 'text-note'}>{covered.has(m) ? 'Not found' : 'No statement'}</span>}</td>
-                    <TransferCells key={`${m}:${transfers.find(t => t.month === m)?.amount ?? ''}:${transfers.find(t => t.month === m)?.date ?? ''}`} transfer={transfers.find(t => t.month === m)} month={m} label={restLabel} placeholder={rest ? money(rest) : ''} onSave={(v, d) => setTransfer(m, v, d)} />
+                    <TransferCells key={`${m}:${transfers.find(t => t.month === m)?.amount ?? ''}:${transfers.find(t => t.month === m)?.date ?? ''}`} transfer={transfers.find(t => t.month === m)} month={m} label={restLabel} placeholder={rest ? money(rest) : ''} rest={rest} onSave={(v, d) => setTransfer(m, v, d)} />
                   </tr>
                 );
               })}
               <tr className="border-t border-line">
                 <td className="px-4 py-2.5 font-semibold" colSpan={2}>Total sent · {restLabel}</td>
-                <td className="px-4 py-2.5 font-semibold whitespace-nowrap" colSpan={2}>{money(sent)} {a.currency}</td>
+                <td className="px-4 py-2.5 font-semibold whitespace-nowrap" colSpan={3}>{money(sent)} {a.currency}</td>
               </tr>
             </tbody>
           </table>
@@ -157,7 +157,7 @@ function Card({ a, onEdit }: { a: Agreement; onEdit: () => void }) {
 }
 
 /** Amount and date of the transfer for one month, typed straight into the row. Saved on leaving a field; an empty amount removes it. */
-function TransferCells({ transfer, month, label, placeholder, onSave }: { transfer?: AgreementTransfer; month: string; label: string; placeholder: string; onSave: (amount: number | null, date: string) => void }) {
+function TransferCells({ transfer, month, label, placeholder, rest, onSave }: { transfer?: AgreementTransfer; month: string; label: string; placeholder: string; rest: number; onSave: (amount: number | null, date: string) => void }) {
   const [amount, setAmount] = useState(transfer ? money(transfer.amount) : '');
   const [date, setDate] = useState(transfer?.date || '');
   const commit = (am: string, d: string) => {
@@ -168,6 +168,9 @@ function TransferCells({ transfer, month, label, placeholder, onSave }: { transf
   };
   return <>
     <td className="px-4 py-1.5"><input className="input !h-8 !w-32 tnum text-[13px] text-right placeholder:text-note/40" inputMode="decimal" aria-label={`${label}, ${monthLabel(month)}: amount`} placeholder={placeholder} value={amount} onChange={ev => setAmount(ev.target.value)} onBlur={() => commit(amount, date)} onKeyDown={ev => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); }} /></td>
+    {/* Ticked = the transfer for this month is recorded; ticking an empty row records the usual amount. */}
+    <td className="px-4 py-1.5 text-center"><input type="checkbox" className="w-4 h-4 accent-[rgb(var(--nfi))] align-middle" aria-label={`${label}, ${monthLabel(month)}: paid`} checked={!!transfer} disabled={!transfer && !rest && !parseAmount(amount)}
+      onChange={ev => onSave(ev.target.checked ? (parseAmount(amount) || rest) : null, date)} /></td>
     <td className="px-4 py-1.5"><input className="input !h-8 !w-auto text-[13px]" type="date" aria-label={`${label}, ${monthLabel(month)}: transfer date`} value={date} onChange={ev => { setDate(ev.target.value); if (amount.trim()) commit(amount, ev.target.value); }} /></td>
   </>;
 }
