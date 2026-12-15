@@ -63,7 +63,7 @@ export function ShipmentsSection({ project, section }: { project: Project; secti
       <SavingsSummary deals={deals} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-[13px] text-note">Saving = (previous landed cost − your price incl. logistics) × quantity. Invoiced products count as booked in Earnings and in the settlement.</span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={add} disabled={!!draft}>{Icon.plus}Add shipment</button>
+        <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={add} disabled={!!draft}>{Icon.plus}Add shipment</button>
       </div>
       {list.length === 0 && <div className="bg-card border border-line rounded-xl px-4 py-6 text-[13px] text-muted">No shipments here yet.</div>}
       {list.map(d => {
@@ -177,7 +177,7 @@ function ShipmentForm({ deal, isNew, onClose, onSaved }: { deal: Deal; isNew: bo
                   <td className="px-1 py-2"><Remove label={`Remove ${l.product || 'product'}`} onClick={() => updSh({ lines: sh.lines.filter(x => x.id !== l.id), costs: sh.costs.map(x => ({ ...x, lineIds: x.lineIds?.filter(i => i !== l.id) })) })} /></td>
                 </tr>
               ))}
-              <tr className="border-t border-biz/60 font-semibold">
+              <tr className="border-t border-biz/60 font-semibold bg-nfi/10">
                 <td className="px-2 py-2.5" colSpan={2}>Total</td>
                 <td className="px-2 py-2.5 text-right pr-4">{kg(c.qty)}<U c="kg" /></td><td colSpan={5} />
                 <td className="px-2 py-2.5 text-right">{money(c.value)}<U c={cur} /></td><td className="px-2 py-2.5 text-right text-ink">{money(c.saving)}<U c={cur} /></td><td colSpan={2} />
@@ -332,7 +332,7 @@ export function SavingsSummary({ deals, noun = 'savings / earnings', partner }: 
                 <td className="px-4 py-2.5 text-right text-note">{cell(x.open)}</td>
               </tr>
             ))}
-            <tr className="border-t-2 border-line font-bold">
+            <tr className="border-t-2 border-line font-bold bg-nfi/10">
               <td className="px-4 py-3">{withPartner ? 'Total saving' : 'Gross profit'}</td>
               {same && <td className="px-4 py-3 text-right text-note font-normal">100 %</td>}
               <td className="px-4 py-3 text-right">{cell(sums.totalDone + sums.theirsDone)}</td>

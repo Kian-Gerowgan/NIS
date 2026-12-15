@@ -32,7 +32,7 @@ export function OrdersSection({ project, section, summary = true }: { project: P
       {summary && <SavingsSummary deals={deals} noun="commission" partner={deals.some(d => d.order?.basis === 'saving') ? project.name : undefined} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-[13px] text-note">Margin = received from the customer − paid to the suppliers. Open orders count with their invoice amounts, as expected; settled ones go to Earnings and the settlement.</span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={add} disabled={!!draft}>{Icon.plus}Add order</button>
+        <button type="button" className="btn btn-ghost btn-sm ml-auto" onClick={add} disabled={!!draft}>{Icon.plus}Add order</button>
       </div>
       {list.length === 0 && <div className="bg-card border border-line rounded-xl px-4 py-6 text-[13px] text-muted">No orders here yet.</div>}
       {list.map(d => {
@@ -141,7 +141,7 @@ function OrderForm({ deal, isNew, customer, onClose, onSaved }: { deal: Deal; is
                   <td className="px-1 py-2"><Remove label="Remove invoice" onClick={() => updO({ sales: o.sales.filter(x => x.id !== s.id) })} /></td>
                 </tr>
               ))}
-              <tr className="border-t border-biz/60 font-semibold">
+              <tr className="border-t border-biz/60 font-semibold bg-nfi/10">
                 <td className="px-2 py-2.5" colSpan={2}>Total</td>
                 <td className={`${tot} pr-[86px]`}>{saleCur ? <>{money(sum(o.sales, x => x.amount))}<U c={saleCur} /></> : ''}</td>
                 <td className={tot}>{saleCur ? <>{money(sum(o.sales, x => x.received))}<U c={saleCur} /></> : ''}</td>
@@ -180,7 +180,7 @@ function OrderForm({ deal, isNew, customer, onClose, onSaved }: { deal: Deal; is
                   <td className="px-1 py-2"><Remove label="Remove supplier invoice" onClick={() => updO({ purchases: o.purchases.filter(x => x.id !== p.id) })} /></td>
                 </tr>
               ))}
-              <tr className="border-t border-biz/60 font-semibold">
+              <tr className="border-t border-biz/60 font-semibold bg-nfi/10">
                 <td className="px-2 py-2.5" colSpan={3}>Total</td>
                 <td className={`${tot} pr-[86px]`}>{buyCur ? <>{money(sum(o.purchases, x => x.amount))}<U c={buyCur} /></> : <>{money(c.invoiced)}<U c={cur} /></>}</td>
                 {instalments ? <td colSpan={2} /> : <>

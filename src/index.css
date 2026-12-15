@@ -137,6 +137,14 @@ select.in-panel option { text-align: left; }
 .ship .label { color: rgb(var(--biztext) / .6); font-weight: 500; }
 .glass.glass-biz.ship .text-note { color: rgb(var(--biztext) / .55); }
 .ship input[type="date"]::-webkit-calendar-picker-indicator { opacity: .5; }
+/* The same sheet in a plain dark card, as on the other project pages: white text, quiet field frames. */
+.ship.ship-plain { color: rgb(var(--ink)); }
+.ship.ship-plain .input { border-color: transparent; }
+.ship.ship-plain select.input { border-color: rgb(var(--edge)); }
+.ship.ship-plain .input:hover { border-color: rgb(var(--edge)); }
+.ship.ship-plain .input:focus { border-color: rgb(var(--nfi)); }
+.ship.ship-plain .input::placeholder { color: rgb(var(--note) / .5); }
+.ship.ship-plain .label { color: rgb(var(--note)); }
 
 /* Business side: every text and number in the business blue, also names, typed values and totals that would otherwise be white or grey
    (the green of your own earnings and the red of warnings keep their colour). */

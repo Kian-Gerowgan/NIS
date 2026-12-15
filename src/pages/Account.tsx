@@ -14,6 +14,9 @@ export const emptyAccount = (): TradeAccount => ({ currency: 'USD', share: 100, 
 const yearsOf = (a: TradeAccount) => [...new Set([...a.deposits, ...a.invoices, ...a.purchases].map(x => x.date.slice(0, 4)).filter(y => /^[0-9]{4}$/.test(y)))].sort();
 
 /** year: the year chosen at the top of the project page; empty = all years. */
+/** The unit behind a total: laid out like the unit behind an amount field, so totals end where the rows above them end. */
+const TU = ({ c }: { c: string }) => <span className="inline-block w-8 ml-[9px] pl-1 text-left text-[12px] font-normal text-note">{c}</span>;
+
 export function AccountPage({ project, year = '' }: { project: Project; year?: string }) {
   const { saveItem } = useStore();
   const [a, setA] = useState<TradeAccount>(project.account || emptyAccount());
@@ -45,9 +48,9 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
 
   const figures: { k: string; v: number; note?: string; box: string; tone: string; label: string }[] = [
     { k: 'Deposits received', v: c.received, box: 'bg-card border-line', tone: 'text-ink', label: 'text-note' },
-    { k: 'Invoices issued', v: c.issued, box: 'glass glass-biz', tone: 'text-biz-strong', label: 'text-biz-strong' },
-    { k: 'Supplier invoices', v: c.bought, box: 'glass glass-biz', tone: 'text-biz-strong', label: 'text-biz-strong' },
-    { k: `Balance ${who}`, v: c.balance, note: c.balance < -0.005 ? 'still to receive' : c.balance > 0.005 ? 'paid ahead' : 'even', ...(c.balance < -0.005 ? { box: 'glass glass-warn', tone: 'text-warn', label: 'text-warn' } : { box: 'glass glass-biz', tone: 'text-biz-strong', label: 'text-biz-strong' }) },
+    { k: 'Invoices issued', v: c.issued, box: 'bg-card border-line', tone: 'text-ink', label: 'text-note' },
+    { k: 'Supplier invoices', v: c.bought, box: 'bg-card border-line', tone: 'text-ink', label: 'text-note' },
+    { k: `Balance ${who}`, v: c.balance, note: c.balance < -0.005 ? 'still to receive' : c.balance > 0.005 ? 'paid ahead' : 'even', ...(c.balance < -0.005 ? { box: 'bg-card border-line', tone: 'text-warn', label: 'text-warn' } : { box: 'bg-card border-line', tone: 'text-ink', label: 'text-note' }) },
   ];
 
   return (
@@ -70,7 +73,7 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
             </tr></thead>
             <tbody>
               {c.deposits.map(x => (
-                <tr key={x.id}>
+                <tr key={x.id} className="border-t border-line2">
                   <td className="px-2 py-1 w-[150px]"><input className={`input ${CELL}`} type="date" aria-label="Date" value={x.date} onChange={e => setDep(x.id, { date: e.target.value })} /></td>
                   <td className="px-2 py-1"><input className={`input ${CELL}`} aria-label="Sender" value={x.sender} onChange={e => setDep(x.id, { sender: e.target.value })} /></td>
                   <td className="px-2 py-1"><input className={`input ${CELL}`} aria-label="Info" value={x.info || ''} onChange={e => setDep(x.id, { info: e.target.value || undefined })} /></td>
@@ -80,10 +83,10 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
                 </tr>
               ))}
               {c.deposits.length === 0 && <Nothing cols={6} />}
-              <tr className="border-t border-biz/60 font-semibold">
+              <tr className="border-t-2 border-line font-semibold bg-nfi/10">
                 <td className="px-2 py-2.5" colSpan={3}>Total deposits · {period}<span className="ml-2 font-normal text-note">{c.deposits.length}</span></td>
-                <td className={`${tot} text-ink`}>{money(c.received)}<U c={cur} /></td>
-                <td className={tot}>{c.depositFees ? <>{money(c.depositFees)}<U c={cur} /></> : '—'}</td><td />
+                <td className={`${tot} text-ink`}>{money(c.received)}<TU c={cur} /></td>
+                <td className={tot}>{c.depositFees ? <>{money(c.depositFees)}<TU c={cur} /></> : '—'}</td><td />
               </tr>
             </tbody>
           </table>
@@ -96,8 +99,8 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
             </tr></thead>
             <tbody>
               {c.invoices.map(x => (
-                <tr key={x.id}>
-                  <td className="px-2 py-1"><input className={`input ${CELL}`} aria-label="Invoice number" value={x.number} onChange={e => setInv(x.id, { number: e.target.value })} /></td>
+                <tr key={x.id} className="border-t border-line2">
+                  <td className="px-2 py-1 min-w-[151px]"><input className={`input ${CELL}`} aria-label="Invoice number" value={x.number} onChange={e => setInv(x.id, { number: e.target.value })} /></td>
                   <td className="px-2 py-1 w-[150px]"><input className={`input ${CELL}`} type="date" aria-label="Invoice date" value={x.date} onChange={e => setInv(x.id, { date: e.target.value })} /></td>
                   <td className="px-2 py-1 w-[160px]"><Num label="Net amount" value={x.net} onChange={v => setInv(x.id, { net: v })} unit={cur} /></td>
                   <td className="px-2 py-1 w-[160px]"><Num label="Gross amount" value={x.gross} onChange={v => setInv(x.id, { gross: v })} unit={cur} /></td>
@@ -108,13 +111,13 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
                 </tr>
               ))}
               {c.invoices.length === 0 && <Nothing cols={8} />}
-              <tr className="border-t border-biz/60 font-semibold">
+              <tr className="border-t-2 border-line font-semibold bg-nfi/10">
                 <td className="px-2 py-2.5" colSpan={2}>Total invoices issued · {period}<span className="ml-2 font-normal text-note">{c.invoices.length}</span></td>
-                <td className={tot}>{sum(c.invoices, x => x.net) ? <>{money(sum(c.invoices, x => x.net))}<U c={cur} /></> : '—'}</td>
-                <td className={`${tot} text-ink`}>{money(c.issued)}<U c={cur} /></td>
+                <td className={tot}>{sum(c.invoices, x => x.net) ? <>{money(sum(c.invoices, x => x.net))}<TU c={cur} /></> : '—'}</td>
+                <td className={`${tot} text-ink`}>{money(c.issued)}<TU c={cur} /></td>
                 <td />
-                <td className={tot}>{invReceived ? <>{money(sum(c.invoices, x => x.received))}<U c={cur} /></> : '—'}</td>
-                <td className={tot}>{invReceived ? <>{money(sum(c.invoices.filter(x => x.received != null), x => (x.received || 0) - (x.gross || 0)), true)}<U c={cur} /></> : '—'}</td><td />
+                <td className={tot}>{invReceived ? <>{money(sum(c.invoices, x => x.received))}<TU c={cur} /></> : '—'}</td>
+                <td className={tot}>{invReceived ? <>{money(sum(c.invoices.filter(x => x.received != null), x => (x.received || 0) - (x.gross || 0)), true)}<TU c={cur} /></> : '—'}</td><td />
               </tr>
             </tbody>
           </table>
@@ -128,7 +131,7 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
           </tr></thead>
           <tbody>
             {c.purchases.map(x => (
-              <tr key={x.id}>
+              <tr key={x.id} className="border-t border-line2">
                 <td className="px-2 py-1"><input className={`input ${CELL}`} aria-label="Supplier" value={x.supplier} onChange={e => setBuy(x.id, { supplier: e.target.value })} /></td>
                 <td className="px-2 py-1 w-[190px]"><input className={`input ${CELL}`} aria-label="Supplier invoice number" value={x.number || ''} onChange={e => setBuy(x.id, { number: e.target.value || undefined })} /></td>
                 <td className="px-2 py-1 w-[150px]"><input className={`input ${CELL}`} type="date" aria-label="Invoice date" value={x.date} onChange={e => setBuy(x.id, { date: e.target.value })} /></td>
@@ -139,18 +142,18 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
               </tr>
             ))}
             {c.purchases.length === 0 && <Nothing cols={7} />}
-            <tr className="border-t border-biz/60 font-semibold">
+            <tr className="border-t-2 border-line font-semibold bg-nfi/10">
               <td className="px-2 py-2.5" colSpan={3}>Total supplier invoices · {period}<span className="ml-2 font-normal text-note">{c.purchases.length}</span></td>
               <td className={`${tot} pr-[86px]`}>{localCur ? <>{money(sum(c.purchases, x => x.local))}<U c={localCur} /></> : ''}</td>
-              <td className={`${tot} text-ink`}>{money(c.bought)}<U c={cur} /></td>
-              <td className={tot}>{c.purchaseFees ? <>{money(c.purchaseFees)}<U c={cur} /></> : '—'}</td><td />
+              <td className={`${tot} text-ink`}>{money(c.bought)}<TU c={cur} /></td>
+              <td className={tot}>{c.purchaseFees ? <>{money(c.purchaseFees)}<TU c={cur} /></> : '—'}</td><td />
             </tr>
           </tbody>
         </table>
       </Panel>
 
       {/* Sums and result */}
-      <div className="ship glass glass-biz border rounded-xl p-4 sm:p-5 flex flex-col gap-4">
+      <div className="ship ship-plain bg-card border border-line rounded-xl p-4 sm:p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="m-0 text-sm font-semibold">Totals</h2>
           <select className="input !w-auto" aria-label="Year of the totals" value={totalsYear} onChange={e => setTotalsYear(e.target.value)}>
@@ -193,10 +196,13 @@ export function AccountPage({ project, year = '' }: { project: Project; year?: s
 
 function Panel({ title, hint, children, onAdd, addLabel }: { title: string; hint: string; children: ReactNode; onAdd: () => void; addLabel: string }) {
   return (
-    <section className="ship glass glass-biz border rounded-xl p-4 sm:p-5 min-w-0">
-      <div className="flex flex-wrap items-baseline gap-x-3 mb-2"><h2 className="m-0 text-sm font-semibold">{title}</h2><span className="kpi-label">{hint}</span></div>
-      <div className="overflow-x-auto">{children}</div>
-      <button type="button" className="btn btn-ghost btn-sm in-panel in-biz -ml-3 mt-1" onClick={onAdd}>{Icon.plus}{addLabel}</button>
+    <section className="ship ship-plain bg-card border border-line rounded-xl overflow-hidden min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 border-b border-line">
+        <div className="flex flex-wrap items-baseline gap-x-3"><h2 className="m-0 text-base font-bold">{title}</h2><span className="kpi-label">{hint}</span></div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onAdd}>{Icon.plus}{addLabel}</button>
+      </div>
+      {/* The table runs to the frame of the card, so the row lines and the total end at it; the first column starts where the heading does. */}
+      <div className="overflow-x-auto [&_tr>*:first-child]:pl-4 [&_tr>*:last-child]:pr-3 [&_td:first-child_.input]:-ml-[9px] [&_thead_th]:py-2.5">{children}</div>
     </section>
   );
 }

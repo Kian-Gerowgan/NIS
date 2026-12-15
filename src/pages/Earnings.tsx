@@ -209,7 +209,7 @@ function Overview({ view }: { view: 'projects' | 'income' }) {
                   <td className="px-4 py-2.5 text-right">{m(otherRev)}</td><td className="px-4 py-2.5 text-right text-note">—</td><td className="px-4 py-2.5 text-right text-note">—</td><td className="px-4 py-2.5 text-right text-note">—</td>
                 </tr>
               )}
-              <tr className="border-t-2 border-line font-bold">
+              <tr className="border-t-2 border-line font-bold bg-nfi/10">
                 <td className="px-4 py-3">Total</td>
                 <td className="px-4 py-3 text-right">{money(revTotal)}<U c={cur} /></td>
                 <td className="px-4 py-3 text-right">{money(total.nexium)}<U c={cur} /></td>
@@ -432,7 +432,7 @@ function ProjectPage({ project, sectionId }: { project: Project; sectionId?: str
                       <td className="px-4 py-2.5 text-right text-earn-strong">{mm(st.mine)}</td>
                     </tr>
                   ))}
-                  <tr className="border-t-2 border-line font-bold">
+                  <tr className="border-t-2 border-line font-bold bg-nfi/10">
                     <td className="px-4 py-3">Total {project.name}</td>
                     <td className="px-4 py-3 text-right text-note font-normal">{secTotal.all || '—'}</td>
                     <td className="px-4 py-3 text-right">{money(secTotal.nexium)}<U c={cur} /></td>
@@ -463,7 +463,7 @@ function ProjectPage({ project, sectionId }: { project: Project; sectionId?: str
         <section className="bg-card border border-line rounded-xl overflow-hidden">
           {shown.length === 0 ? <div className="px-4 py-6 text-[13px] text-muted">No deals here yet.</div> : <DealTable deals={shown} onOpen={deal => setEditDeal({ deal })} />}
           <div className="flex justify-end px-4 py-3 border-t border-line">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditDeal({})}>{Icon.plus}Add deal</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditDeal({})}>{Icon.plus}Add deal</button>
           </div>
         </section>
         </>
@@ -555,7 +555,7 @@ function ProjectHead({ project, deals, period, label }: { project: Project; deal
                     <td className="px-4 py-2.5 text-right text-note">{money(r.v[1])}<U c={cur} /></td>
                   </tr>
                 ))}
-                <tr className="border-t-2 border-line font-bold">
+                <tr className="border-t-2 border-line font-bold bg-nfi/10">
                   <td className="px-4 py-3">Total saving</td>
                   <td className="px-4 py-3 text-right text-note font-normal">100 %</td>
                   <td className="px-4 py-3 text-right">{money(savingOf(true))}<U c={cur} /></td>

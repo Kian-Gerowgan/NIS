@@ -64,7 +64,7 @@ export function News() {
           <h1 className="m-0 text-2xl font-bold">News room</h1>
           <div className="text-soft mt-1">What is new at Nexium</div>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setEdit(null)}>{Icon.plus}Add news</button>
+        <button type="button" className="btn btn-ghost" onClick={() => setEdit(null)}>{Icon.plus}Add news</button>
       </div>
 
       <div role="group" aria-label="Category" className="flex flex-wrap gap-1.5">
