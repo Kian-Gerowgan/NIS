@@ -28,17 +28,17 @@ export function bookText(d: Data): { text: string; tx: number; txCut: boolean } 
   part('ACCOUNTS', 'name | currency | bank | kind | balance | balance date | closed',
     d.accounts.map(a => row(a.name, a.currency, a.bank, a.kind, n(a.balance), a.balanceDate, a.closed && 'closed')));
 
-  part('INVOICES (debitor = issued by the company, creditor = from suppliers)', 'side | date | number | party | country | currency | gross | paid | last payment | flag | comment',
+  part('INVOICES (debitor = issued by the company, creditor = from suppliers)', 'id | side | date | number | party | country | currency | gross | paid | last payment | flag | comment',
     (d.invoiceBook || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1))
-      .map(i => row(i.side, i.date, i.number, i.party, i.country, i.currency, n(i.gross), n(paidOf(i)), lastPaid(i), i.cancelled ? 'cancelled' : i.proforma ? 'proforma' : '', i.comment)));
+      .map(i => row(i.id, i.side, i.date, i.number, i.party, i.country, i.currency, n(i.gross), n(paidOf(i)), lastPaid(i), i.cancelled ? 'cancelled' : i.proforma ? 'proforma' : '', i.comment)));
 
   const from = new Date(); from.setMonth(from.getMonth() - TX_MONTHS);
   const since = from.toISOString().slice(0, 10);
   const recent = d.transactions.filter(t => t.date >= since).sort((a, b) => (a.date < b.date ? 1 : -1));
   const tx = recent.slice(0, MAX_TX);
   part(`TRANSACTIONS since ${since}${recent.length > tx.length ? ` (the newest ${tx.length} of ${recent.length})` : ''} · type B = business, P = private, U = not sorted yet; negative = paid out`,
-    'date | account | counterparty | amount | currency | type | own transfer | PI | note',
-    tx.map(t => row(t.date, acc.get(t.accountId), t.counterparty, n(t.amount), t.currency, t.type, t.internal && 'internal', t.pi, t.note)));
+    'id | date | account | counterparty | amount | currency | type | own transfer | PI | note',
+    tx.map(t => row(t.id, t.date, acc.get(t.accountId), t.counterparty, n(t.amount), t.currency, t.type, t.internal && 'internal', t.pi, t.note)));
 
   part('AGREEMENTS (per month)', 'title | party | kind | amount | currency | from | until | kept | rest is | note',
     (d.agreements || []).map(a => row(a.title, a.party, a.kind, n(a.amount), a.currency, a.start, a.end, n(a.keep), a.restLabel, a.note)));
@@ -50,8 +50,8 @@ export function bookText(d: Data): { text: string; tx: number; txCut: boolean } 
       + `Planned for the owner (name | amount | note): ${b.income.map(c => row(c.name, n(c.amount), c.note)).join(' ; ')}`);
   }
 
-  part('THIRD PARTIES (payments made for others)', 'paid on | for | paid to | amount | currency | settled | settled on | settled amount | note',
-    (d.thirdParty || []).map(t => row(t.date, t.forWhom, t.paidTo, n(t.amount), t.currency, t.settled ? 'settled' : 'not settled', t.settledDate, n(t.settledAmount), t.note)));
+  part('THIRD PARTIES (payments made for others)', 'id | paid on | for | paid to | amount | currency | settled | settled on | settled amount | note',
+    (d.thirdParty || []).map(t => row(t.id, t.date, t.forWhom, t.paidTo, n(t.amount), t.currency, t.settled ? 'settled' : 'not settled', t.settledDate, n(t.settledAmount), t.note)));
 
   part('OBLIGATIONS (still to pay, not invoices)', 'title | amount | currency | due | done | note',
     (d.obligations || []).map(o => row(o.title, n(o.amount), o.currency, o.due, o.done && 'done', o.note)));
