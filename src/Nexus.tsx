@@ -23,7 +23,6 @@ export const unreachable = () => (NEEDS_GATEWAY
   ? readGateway() ? 'NEXUS-01 could not be reached. Check the gateway address under Settings, that the gateway is running, and that it accepts requests from this page.' : 'NEXUS-01 is not set up in this browser yet. Enter the gateway address under Settings.'
   : 'NEXUS-01 could not be reached. Check that the gateway is running and that this app was started with its address.');
 const TOKEN_KEY = 'nl:nexus-token';
-const SHARE_KEY = 'nl:nexus-share';
 const SHARE_ALL_KEY = 'nl:nexus-share-all';
 // The conversation is kept in this browser, so a reload does not empty it.
 const CHAT_KEY = 'nl:nexus-chat';
@@ -411,11 +410,11 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
   const gateway = useNexusGateway();
   const [gatewayDraft, setGatewayDraft] = useState(gateway);
   const [busy, setBusy] = useState(false);
-  const [share, setShare] = useState(() => { try { return localStorage.getItem(SHARE_KEY) === '1'; } catch { return false; } });
   // All data of the app goes along unless it is switched off; kept per browser.
   const [shareAll, setShareAll] = useState(() => { try { return localStorage.getItem(SHARE_ALL_KEY) !== '0'; } catch { return true; } });
   const toggleShareAll = () => setShareAll(v => { try { localStorage.setItem(SHARE_ALL_KEY, v ? '0' : '1'); } catch { /* kept for this visit */ } return !v; });
-  const toggleShare = () => setShare(v => { try { localStorage.setItem(SHARE_KEY, v ? '0' : '1'); } catch { /* kept for this visit */ } return !v; });
+  // One switch for both: all data of the app, and the page on screen with its filters.
+  const share = shareAll;
   const model = useRef('');
   const stop = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -599,10 +598,10 @@ ${pageData.text}
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="flex-none text-note" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
                       </button>
                     ))}
-                    {!share && !(shareAll && book) && <div className="text-[12px] text-warn">“Share this page” is off, so NEXUS-01 cannot see the figures. Switch it on below for these questions.</div>}
+                    {!share && <div className="text-[12px] text-warn">Sharing is off, so NEXUS-01 cannot see the figures. Switch it on below for these questions.</div>}
                   </div>
                 ) : (
-                  <div className="text-[12px] text-note">This page is not shared with NEXUS-01. It gets your question and the name of the page, nothing else.</div>
+                  <div className="text-[12px] text-note">{share ? `NEXUS-01 gets your ${app} data with each question.` : 'Sharing is off. NEXUS-01 gets your question and the name of the page, nothing else.'}</div>
                 )}
                 <div className="text-[12px] text-note">{readPlan ? 'NEXUS-01 can propose changes. Nothing is entered before you click Apply.' : 'NEXUS-01 can only read. It changes nothing in the app.'}</div>
               </div>
@@ -618,13 +617,9 @@ ${pageData.text}
           </div>
 
           <form className="flex-none p-3 border-t border-line" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1.5rem)" }} onSubmit={e => { e.preventDefault(); void send(); }}>
-            <label className={`flex items-center gap-2 mb-2 text-[12px] ${shareable ? 'text-muted cursor-pointer' : 'text-note'}`}>
-              <input type="checkbox" className="accent-[rgb(var(--nx))]" checked={share && shareable} disabled={!shareable} onChange={toggleShare} />
-              {shareable ? `Share this page (${pageLabel}) with the question` : 'This page is not shared with NEXUS-01'}
-            </label>
-            {book && <label className="flex items-center gap-2 mb-2 text-[12px] text-muted cursor-pointer" title="Invoices, transactions of the last 12 months, balances, budgets, agreements, third parties, earnings and private spending">
+            {book && <label className="flex items-center gap-2 mb-2 text-[12px] text-muted cursor-pointer" title="All data of the app, private included: invoices, transactions of the last 12 months, balances, budgets, agreements, third parties, earnings. On Invoices, Budgets and the project pages also the page as you see it, with your filters.">
               <input type="checkbox" className="accent-[rgb(var(--nx))]" checked={shareAll} onChange={toggleShareAll} />
-              Share all {app} data, private included
+              Share your {app} data with the question
             </label>}
             {(files.length > 0 || reading || fileNote) && <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px]">
               {files.map(a => <span key={a.id} className="inline-flex items-center gap-1.5 max-w-full rounded-md border border-edge bg-card px-2 py-1 text-soft"><span className="truncate max-w-[14rem]">{a.name}</span><span className="text-note">{a.note}</span><button type="button" aria-label={`Remove ${a.name}`} className="text-note hover:text-danger" onClick={() => setFiles(all => all.filter(x => x.id !== a.id))}>×</button></span>)}
