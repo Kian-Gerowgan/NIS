@@ -345,6 +345,8 @@ export interface Settings {
   /** AED per unit of each currency, used for totals. USD is pegged. */
   rates: Record<Currency, number>;
   ratesDate: string;
+  /** Month (YYYY-MM) → what actually arrived of the fixed income in AED, entered by hand; it replaces the conversion. */
+  transferred?: Record<string, number>;
   /** Currency of the settlement with Nexium and of the overview totals. */
   settleCurrency?: Currency;
   /** Google Drive folders the "Fetch statements" button reads. */

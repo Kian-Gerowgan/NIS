@@ -714,9 +714,11 @@ function DealEditor({ deal, projectId, sectionId, onClose }: { deal?: Deal; proj
 /** Fees and salary per month, the totals, and below a line the months: received or not, with what was
  *  transferred in AED per month and the exchange rates behind it. */
 function FixedPanel({ monthly }: { monthly: IncomeSource[] }) {
-  const { data, toggleReceived } = useStore();
+  const { data, toggleReceived, saveSettings } = useStore();
   const rates = data.settings.rates;
   const sources = data.incomeSources || [];
+  const actual = data.settings.transferred || {};
+  const [amounts, setAmounts] = useState<Record<string, string> | null>(null);
   const thisMonth = today().slice(0, 7);
   const years = useMemo(() => {
     const ys = new Set<string>([thisMonth.slice(0, 4)]);
@@ -732,7 +734,7 @@ function FixedPanel({ monthly }: { monthly: IncomeSource[] }) {
   const fixed = (data.agreements || []).filter(a => a.kind === 'split' && a.keep != null);
   const agreedOf = (m: string) => fixed.filter(a => m >= a.start && (!a.end || m <= a.end)).reduce((sum, a) => sum + convert(a.keep!, a.currency, 'AED', rates), 0);
   const isAgreed = (m: string) => agreedOf(m) > 0 && sources.some(s => isDue(s, m)) && sources.every(s => !isDue(s, m) || s.received[m]);
-  const aedOf = (m: string) => (isAgreed(m) ? agreedOf(m) : sources.reduce((sum, s) => sum + (s.received[m] ? convert(s.amount, s.currency, 'AED', rates) : 0), 0));
+  const aedOf = (m: string) => (actual[m] != null ? actual[m] : isAgreed(m) ? agreedOf(m) : sources.reduce((sum, s) => sum + (s.received[m] ? convert(s.amount, s.currency, 'AED', rates) : 0), 0));
   const agreedNote = fixed.filter(a => months.some(m => m >= a.start && (!a.end || m <= a.end))).map(a => `from ${monthLabel(a.start)} ${money(a.keep!)} ${a.currency} as agreed (${a.title})`).join(' · ');
   const yearAed = months.reduce((sum, m) => sum + aedOf(m), 0);
   // Open = a month that is over and has a payment not marked received. Counted in months, with the number of payments.
@@ -807,19 +809,35 @@ function FixedPanel({ monthly }: { monthly: IncomeSource[] }) {
                   </tr>
                 ))}
                 <tr className="border-t-2 border-earn/30">
-                  <th scope="row" className="px-4 pt-3 pb-1 text-left font-normal whitespace-nowrap">Transferred <span className="text-xs text-note">AED</span></th>
-                  {months.map(m => { const v = aedOf(m); return <td key={m} className="px-1 pt-3 pb-1 text-center text-xs text-earn-strong whitespace-nowrap" title={v ? `${monthLabel(m)}: ${money(v)} AED${isAgreed(m) ? ' · as agreed' : ' · converted at the rates below'}` : undefined}>{v ? whole(v) : <span className="text-note">—</span>}</td>; })}
+                  <th scope="row" className="px-4 pt-3 pb-1 text-left font-normal whitespace-nowrap">Transferred <span className="text-xs text-note">AED</span>
+                    <button type="button" className="ml-2 text-xs text-earn underline underline-offset-2" onClick={() => setAmounts(Object.fromEntries(months.map(m => [m, actual[m] != null ? String(actual[m]) : ''])))}>Edit</button></th>
+                  {months.map(m => { const v = aedOf(m); return <td key={m} className="px-1 pt-3 pb-1 text-center text-xs text-earn-strong whitespace-nowrap" title={v ? `${monthLabel(m)}: ${money(v)} AED${actual[m] != null ? ' · as entered' : isAgreed(m) ? ' · as agreed' : ' · converted at the rates below'}` : undefined}>{v ? whole(v) : <span className="text-note">—</span>}</td>; })}
                 </tr>
               </tbody>
             </table>
           </div>
           <div className="px-4 pt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13px]">
             <span className="text-xs text-note">
-              {foreign.length ? <>rates {foreign.map(c => `1 ${c} = ${(rates[c] || 0).toFixed(4)} AED`).join(' · ')} · from Settings{data.settings.ratesDate ? `, last changed ${longDate(data.settings.ratesDate)}` : ''}</> : 'all amounts are in AED'}{agreedNote && ` · ${agreedNote}`}
+              {foreign.length ? <>rates {foreign.map(c => `1 ${c} = ${(rates[c] || 0).toFixed(4)} AED`).join(' · ')} · from Settings{data.settings.ratesDate ? `, last changed ${longDate(data.settings.ratesDate)}` : ''}</> : 'all amounts are in AED'}{months.some(m => actual[m] != null) && ' · amounts you entered stay as they are'}{agreedNote && ` · ${agreedNote}`}
             </span>
             <span className="whitespace-nowrap">Transferred {year}: <span className="tnum">≈ {money(yearAed)}</span> <span className="text-xs text-note">AED</span></span>
           </div>
         </div>
+      )}
+      {amounts && (
+        <Modal title={`Transferred per month · ${year}`} onClose={() => setAmounts(null)}>
+          <form className="grid grid-cols-2 gap-3" onSubmit={e => {
+            e.preventDefault();
+            const next = { ...actual };
+            for (const m of months) { const v = parseAmount(amounts[m] || ''); if (v != null && amounts[m].trim()) next[m] = Math.abs(v); else delete next[m]; }
+            saveSettings({ ...data.settings, transferred: next });
+            setAmounts(null);
+          }}>
+            <div className="col-span-2 text-xs text-note">What actually arrived in AED. Leave a month empty and the app works it out: the amount agreed where an agreement runs, otherwise a conversion.</div>
+            {months.map(m => <label key={m} className="label">{monthLabel(m)}<input className="input tnum" inputMode="decimal" value={amounts[m] || ''} onChange={ev => setAmounts({ ...amounts, [m]: ev.target.value })} /></label>)}
+            <div className="col-span-2 flex justify-end gap-2"><button type="button" className="btn btn-ghost" onClick={() => setAmounts(null)}>Cancel</button><button className="btn btn-primary">Save</button></div>
+          </form>
+        </Modal>
       )}
       {edit !== undefined && <IncomeEditor source={edit || undefined} onClose={() => setEdit(undefined)} />}
     </section>
