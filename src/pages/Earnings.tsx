@@ -149,11 +149,11 @@ function Overview({ view }: { view: 'projects' | 'income' }) {
               <div className={`kpi-label ${x.mine ? 'text-earn' : ''}`}>{x.k}</div>
               <EyeButton visible={!hid[x.id]} onToggle={() => flipHid(x.id)} label={x.k} />
             </div>
-            <div className={`kpi-value truncate ${x.mine ? 'text-earn-strong' : ''}`}>{hid[x.id] ? MASK : x.text ?? money(x.v)}{!x.text && <span className="kpi-unit">{cur}</span>}</div>
-            <div className="kpi-sub">{x.hint}</div>
+            <div className={`kpi-value truncate ${x.mine ? 'text-earn-strong' : ''}`}>{hid[x.id] ? MASK : x.text ?? money(x.v)}{!x.text && <span className={`kpi-unit ${x.mine ? 'text-earn-strong/80' : ''}`}>{cur}</span>}</div>
+            <div className={`kpi-sub ${x.mine ? 'text-earn-strong/80' : ''}`}>{x.hint}</div>
             {x.sub && <div className="text-[13px] mt-0.5 tnum text-earn-strong/80">{hid[x.id] ? MASK : x.sub}</div>}
             {x.avg && monthsSoFar > 0 && (
-              <div className="mt-2 pt-2 border-t border-earn/30 flex items-baseline justify-between gap-2 text-[13px] text-note">
+              <div className="mt-2 pt-2 border-t border-earn/30 flex items-baseline justify-between gap-2 text-[13px] text-earn-strong/80">
                 <span>Average / month</span>
                 <span className="tnum whitespace-nowrap">{hid[x.id] ? MASK : money(avg)} <span className="text-xs">{cur}</span></span>
               </div>
