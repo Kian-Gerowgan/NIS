@@ -460,11 +460,9 @@ function ProjectPage({ project, sectionId }: { project: Project; sectionId?: str
       ) : (
         <>
         {section && <SavingsSummary deals={shown} noun={shown.length > 0 && shown.every(d => d.method === 'savings') ? 'savings' : 'commission'} />}
+        <div className="flex justify-end"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditDeal({})}>{Icon.plus}Add deal</button></div>
         <section className="bg-card border border-line rounded-xl overflow-hidden">
-          {shown.length === 0 ? <div className="px-4 py-6 text-[13px] text-muted">No deals here yet.</div> : <DealTable deals={shown} onOpen={deal => setEditDeal({ deal })} />}
-          <div className="flex justify-end px-4 py-3 border-t border-line">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditDeal({})}>{Icon.plus}Add deal</button>
-          </div>
+          {shown.length === 0 ? <div className="px-4 py-6 text-[13px] text-muted">No deals here yet.</div> : <DealTable deals={shown} total onOpen={deal => setEditDeal({ deal })} />}
         </section>
         </>
       )}
@@ -575,8 +573,13 @@ function ProjectHead({ project, deals, period, label }: { project: Project; deal
   );
 }
 
-function DealTable({ deals, onOpen }: { deals: Deal[]; onOpen: (d: Deal) => void }) {
+function DealTable({ deals, onOpen, total }: { deals: Deal[]; onOpen: (d: Deal) => void; /** ends in a line with the sum of the commissions */ total?: boolean }) {
+  const { data } = useStore();
+  const cur = settleCur(data);
   const ds = [...deals].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const all = ds.reduce((v, d) => v + convert(commission(d), d.currency, cur, data.settings.rates), 0);
+  // What the total was converted from: the sum per foreign currency and the rate used.
+  const foreign = [...new Set(ds.map(d => d.currency))].filter(c => c !== cur).map(c => `${money(ds.filter(d => d.currency === c).reduce((v, d) => v + commission(d), 0))} ${c} at 1 ${c} = ${convert(1, c, cur, data.settings.rates).toFixed(4)} ${cur}`);
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] border-collapse text-[13px] tnum">
@@ -594,6 +597,12 @@ function DealTable({ deals, onOpen }: { deals: Deal[]; onOpen: (d: Deal) => void
               <td className="px-4 py-2.5"><span className={`text-xs font-semibold px-2 py-1 rounded-md ${d.status === 'booked' ? 'bg-earn/15 text-earn-strong' : 'border border-dashed border-earn/50 text-earn'}`}>{d.status === 'booked' ? 'Booked' : 'Open'}</span></td>
             </tr>
           ))}
+          {total && (
+            <tr className="border-t-2 border-line font-bold bg-nfi/10">
+              <td className="px-4 py-3" colSpan={3}>Total amount<span className="ml-2 font-normal text-note">{ds.length} deal{ds.length === 1 ? '' : 's'}{foreign.length > 0 && ` · ${foreign.join(' · ')}`}</span></td>
+              <td className="px-4 py-3 text-right text-earn-strong whitespace-nowrap">{money(all)} {cur}</td><td />
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
