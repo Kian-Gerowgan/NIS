@@ -242,7 +242,7 @@ export function Invoices() {
                           <td className={TD}><span className="relative right-2">{paid ? `${money(paid)} ${i.currency}` : <span className="text-note">—</span>}</span></td>
                           <td className={`${TD} ${i.cancelled || Math.abs(gap) < 0.005 ? 'text-note' : gap > 0 ? 'text-warn' : ''}`}>{i.cancelled ? '—' : `${money(gap)} ${i.currency}`}</td>
                           <td className={TD}><span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold ${PILL[s]}`}>{label}</span></td>
-                          <td className={`${TD} !pl-0 !pr-2 sticky right-0 bg-card`}>
+                          <td className={`${TD} !pl-0 !pr-2 sticky right-0 ${draft?.id === i.id ? 'bg-sel' : isAll && i.side === 'debitor' ? 'bg-biz-row' : 'bg-card'}`}>
                             <button type="button" className="w-8 h-8 inline-flex items-center justify-center rounded-md text-note hover:text-danger hover:bg-danger/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-danger" title="Delete this invoice" aria-label={`Delete invoice ${i.number || ''} · ${i.party}`}
                               onClick={e => { e.stopPropagation(); remove(i); }}>
                               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
