@@ -9,7 +9,7 @@ import { uid } from './util';
 export interface SourceFile { id: string; name: string; bank: string; modifiedTime?: string; /** The subfolders the file lies in. */ folder?: string; }
 /** Raised whenever a statement reader is added or changed: files remembered as unreadable or without anything new
  *  are then read once more, without the owner having to ask for it. */
-export const READERS = 2;
+export const READERS = 3;
 /** How a file that needs no second look is remembered: with its change date, so an edited file is read again. */
 export const seenKey = (f: { id: string; modifiedTime?: string }) => (f.modifiedTime ? `${f.id}@${f.modifiedTime}` : f.id);
 export type PlanStatus = 'new' | 'balance' | 'nothing-new' | 'unrecognised' | 'error';

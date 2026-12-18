@@ -49,6 +49,7 @@ export function readStatement(loaded: Loaded, accounts: Account[], rates: Rates,
       const r = parseWio(lines, accounts, rates);
       return { bank: 'Wio', drafts: r.drafts, balances: r.balances, period: r.period, unknown: r.unknownAccounts.map(c => ({ bank: 'Wio', currency: c, name: newAccountName('Wio', c) })) };
     }
+    if (isNbdAccount(lines)) return parseNbdAccount(lines, accounts, rates);
     if (isNbd(lines)) return parseNbd(lines, accounts);
     if (isUbl(lines)) return parseUbl(lines, accounts);
     return null;
@@ -281,6 +282,99 @@ export function parseNbd(lines: string[], accounts: Account[]): StatementResult 
   // Balance: the "Current Balance" at the moment the statement was downloaded.
   const balances: StatementResult['balances'] = acc && current != null && (generated || period)
     ? [{ accountId: acc.id, value: current, date: generated || period!.to }] : [];
+  return { bank: 'NBD', drafts, balances, period, unknown };
+}
+
+// ---------- Emirates NBD ("Statement of account", the download of the newer online banking) ----------
+// Head: "Account number  <no>  Current balance  <amount> <cur>" and "Statement date range  From … to …".
+// Each transaction is a line "date  value date  [text]  amount  running balance", newest first; its text wraps
+// onto the lines above and below and ends with the bank's reference ("- S…", "- AE…").
+
+export const isNbdAccount = (lines: string[]) => lines.some(l => /^Statement of account$/i.test(l)) && lines.some(l => /^Account number\s{2,}\d+\s{2,}Current balance/.test(l));
+
+const ARABIC = /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const NBD_ROW = /^(\d{1,2} [A-Za-z]{3} \d{4})\s{2,}\d{1,2} [A-Za-z]{3} \d{4}(?:\s{2,}(.*?))?\s{2,}([\d,]+\.\d{2})\s{2,}(-?[\d,]+\.\d{2})$/;
+const NBD_REF = /(?:^|-\s*)([A-Z]{1,2}\d{6,})$/;
+const NBD_FEE = /^(VALUE ADDED TAX|CHARGES|SERVICE CHGS)/i;
+
+/** Short name for a line of the newer NBD statement; the full text goes into the note. */
+function nbdAccountName(before: string[], narr: string) {
+  const first = before[0] || narr;
+  if (NBD_FEE.test(first)) return /^VALUE ADDED TAX/i.test(first) || /Value Added Tax/i.test(first) ? 'VAT on bank charges' : 'Bank charges';
+  if (/^POS-PURCHASE/i.test(first)) return first.replace(/^POS-PURCHASE/i, '').trim().slice(0, 60) || 'Card payment';
+  if (/^DR ATM TRANSACTION/i.test(first)) return `ATM withdrawal · ${first.replace(/^DR ATM TRANSACTION/i, '').trim()}`.slice(0, 60);
+  if (/TT REF/i.test(first) && before[1]) {
+    // "<reference> <name> <purpose code> <purpose>": the name is what stands before the three-letter code.
+    const words = before[1].replace(/^\d+\s+/, '').split(/\s+/);
+    const cut = words.findIndex((w, i) => i > 0 && /^[A-Z]{3}$/.test(w));
+    return (cut > 0 ? words.slice(0, cut) : words).join(' ').slice(0, 60) || 'Transfer';
+  }
+  return nbdName(narr);
+}
+
+export function parseNbdAccount(lines: string[], accounts: Account[], rates: Rates): StatementResult {
+  const field = (re: RegExp) => { for (const l of lines) { const m = l.match(re); if (m) return m[1]; } return undefined; };
+  const number = field(/^Account number\s{2,}(\d+)/);
+  const iban = field(/\bIBAN\s{2,}([A-Z]{2}\d{2}[A-Z0-9]+)/);
+  const head = lines.map(l => l.match(/Current balance\s{2,}(-?[\d,]+(?:\.\d{1,2})?)\s+([A-Z]{3})\b/)).find(Boolean);
+  // The bank calls its yuan account CNH (yuan held outside China); the app knows it as CNY.
+  const code = field(/^Currency\s{2,}([A-Z]{3})\b/) || head?.[2] || 'AED';
+  const currency = (code === 'CNH' ? 'CNY' : code) as Currency;
+  const current = parseAmount(head?.[1] || '');
+  const pf = lines.map(l => l.match(/^Statement date range\s{2,}From (\d{1,2} [A-Za-z]{3} \d{4}) to (\d{1,2} [A-Za-z]{3} \d{4})/)).find(Boolean);
+  const period = pf ? { from: parseDate(pf[1])!, to: parseDate(pf[2])! } : undefined;
+  // "12 records in total  1,234 .  50 AED  0 .  00 AED": total debit, then total credit.
+  const tot = (field(/records in total\s{2,}(.*)$/) || '').replace(/\s*\.\s*/g, '.').match(/[\d,]+\.\d{2}/g)?.map(x => parseAmount(x) || 0);
+
+  const acc = findAccount(accounts, 'NBD', currency, iban || number);
+  const unknown: NewAccount[] = acc ? [] : [{ bank: 'NBD', currency, number: iban || number, name: newAccountName('NBD', currency) }];
+
+  type Row = { date: string; before: string[]; text: string[]; amount: number; balance: number; ref?: string };
+  const rows: Row[] = [];
+  let inTable = false, before: string[] = [], open: Row | null = null;
+  const close = () => { if (open) rows.push(open); open = null; };
+  for (const line of lines) {
+    if (/^Transaction date\s{2,}Value date/.test(line)) { inTable = true; before = []; continue; }
+    if (/^Page \d+ of \d+$/.test(line) || /^Con\s*fi\s*rmation of the correctness/.test(line)) { close(); inTable = false; before = []; continue; }
+    if (!inTable || ARABIC.test(line) || /^No transactions$/i.test(line)) continue;
+    const m = line.match(NBD_ROW);
+    if (m) {
+      close();
+      open = { date: parseDate(m[1])!, before, text: [...before, m[2] || ''], amount: parseAmount(m[3])!, balance: parseAmount(m[4])! };
+      before = [];
+    } else if (open) {
+      open.text.push(line);
+      const ref = line.match(NBD_REF);
+      if (ref) { open.ref = ref[1]; close(); }
+    } else before.push(line);
+  }
+  close();
+
+  rows.reverse(); // the statement lists the newest first
+  // Money in or out: from the change of the running balance; the oldest line from the statement's totals.
+  const signs: number[] = rows.map((r, i) => (i === 0 ? 0 : Math.abs(r2(r.balance - rows[i - 1].balance) - r.amount) < 0.01 ? 1 : -1));
+  if (rows.length) {
+    const debit = r2(rows.reduce((s, r, i) => s + (signs[i] < 0 ? r.amount : 0), 0));
+    signs[0] = tot && tot.length >= 2 && Math.abs(debit - tot[0]) < 0.01 ? 1 : -1;
+  }
+  const narr = (r: Row) => r.text.join(' ').replace(/\s*−\s*/g, '-').replace(/\s+/g, ' ').trim();
+  const isFee = (r: Row, i: number) => NBD_FEE.test(r.before[0] || narr(r)) && signs[i] < 0;
+  const drafts: Draft[] = [];
+  rows.forEach((r, i) => {
+    // Charges and VAT with the reference of a payment are that payment's fees.
+    if (isFee(r, i) && r.ref && rows.some((o, j) => j !== i && o.ref === r.ref && !isFee(o, j))) return;
+    const text = narr(r);
+    const internal = /\bOAT\b|Own Account/i.test(text) || undefined;
+    const d: Draft = {
+      key: `nbda-${r.ref || ''}-${i}`, ref: r.ref, date: r.date, accountId: acc?.id || '', include: !!acc,
+      counterparty: nbdAccountName(r.before, text), amount: signs[i] * r.amount, currency, balance: r.balance, note: text.slice(0, 200), internal,
+    };
+    const fee = r.ref ? rows.reduce((s, o, j) => s + (j !== i && o.ref === r.ref && isFee(o, j) && !isFee(r, i) ? o.amount : 0), 0) : 0;
+    if (fee) { d.txFee = currency === 'AED' ? r2(fee) : r2(fee * (rates[currency] || 1)); if (currency !== 'AED') d.feeNative = r2(fee); }
+    drafts.push(d);
+  });
+
+  const balances: StatementResult['balances'] = acc && current != null && period ? [{ accountId: acc.id, value: current, date: period.to }] : [];
   return { bank: 'NBD', drafts, balances, period, unknown };
 }
 
