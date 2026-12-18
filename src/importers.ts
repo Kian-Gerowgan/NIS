@@ -31,9 +31,9 @@ export type Loaded =
   | { kind: 'table'; rows: unknown[][]; sheet: string; sheets: string[]; wb?: any }
   | { kind: 'pdf'; lines: string[] };
 
-export async function loadFile(file: File, sheetName?: string): Promise<Loaded> {
+export async function loadFile(file: File, sheetName?: string, /** opens a protected PDF; never stored */ password?: string): Promise<Loaded> {
   const name = file.name.toLowerCase();
-  if (name.endsWith('.pdf') || file.type === 'application/pdf') return { kind: 'pdf', lines: await pdfLines(file) };
+  if (name.endsWith('.pdf') || file.type === 'application/pdf') return { kind: 'pdf', lines: await pdfLines(file, password) };
   const XLSX: any = await import('xlsx');
   const buf = await file.arrayBuffer();
   const wb = name.endsWith('.csv') || name.endsWith('.txt')
@@ -266,11 +266,11 @@ export function parseGeneric(rows: unknown[][], header: number, map: ColumnMap, 
 
 /* ---------------- PDF statements (best effort) ---------------- */
 
-export async function pdfLines(file: File): Promise<string[]> {
+export async function pdfLines(file: File, password?: string): Promise<string[]> {
   const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const workerUrl = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), ...(password ? { password } : {}) }).promise;
   const lines: string[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const page = await doc.getPage(n);

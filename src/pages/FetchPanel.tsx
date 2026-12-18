@@ -18,6 +18,8 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
   const [result, setResult] = useState<{ plans: Plan[]; newAccounts: Account[]; skipped: number } | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<string | null>(null);
+  // The password of protected statements: kept only while this page is open, never saved and never synced.
+  const [pw, setPw] = useState('');
 
   useEffect(() => { loadGoogleSignIn().catch(() => {}); }, []);
 
@@ -50,7 +52,7 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
         setBusy(`Reading bank statements · ${i + 1} of ${files.length} · ${files[i].name}`);
         try {
           const blob = await downloadForRead(files[i].id);
-          const loaded = await loadFile(new File([blob], files[i].name, { type: blob.type }));
+          const loaded = await loadFile(new File([blob], files[i].name, { type: blob.type }), undefined, pw || undefined);
           items.push({ file: files[i], loaded });
         } catch (e: any) { items.push({ file: files[i], error: e?.message || String(e) }); }
       }
@@ -105,7 +107,7 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
   }
 
   const statusText = (p: Plan) => {
-    if (p.status === 'error') return `Could not read: ${p.error}`;
+    if (p.status === 'error') return /password/i.test(p.error || '') ? (/incorrect/i.test(p.error || '') ? 'Protected · the password did not open it' : 'Protected · needs its password') : `Could not read: ${p.error}`;
     if (p.status === 'unrecognised') return 'Layout not recognised yet';
     if (p.status === 'balance') return 'No transactions · balance only';
     if (p.status === 'nothing-new') return `Nothing new${p.dups ? ` · ${p.dups} already in the ledger` : ''}`;
@@ -123,6 +125,7 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
     plans: (result?.plans || []).filter(p => bankOf(p) === bank).sort((a, b) => (b.result?.period?.to || '').localeCompare(a.result?.period?.to || '') || (b.result?.period?.from || '').localeCompare(a.result?.period?.from || '') || a.file.name.localeCompare(b.file.name)),
   }));
   const sel = result?.plans.filter(p => chosen.has(p.file.id)) || [];
+  const locked = (result?.plans || []).filter(p => p.status === 'error' && /password/i.test(p.error || '')).length;
   const selCount = sel.reduce((n, p) => n + p.fresh.length, 0);
   const willCreate = result ? result.newAccounts.filter(a => sel.some(p => p.fresh.some(x => x.accountId === a.id) || p.result?.balances.some(b => b.accountId === a.id))) : [];
 
@@ -172,6 +175,16 @@ export function FetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /** Change
               ))}
             </table>
           </div>
+          {locked > 0 && (
+            <form className="flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3" onSubmit={e => { e.preventDefault(); if (pw) run(); }}>
+              <label className="flex flex-col gap-1 min-w-[14rem] flex-1">
+                <span className="text-[13px] font-semibold">{locked} statement{locked === 1 ? ' is' : 's are'} protected by a password</span>
+                <span className="text-xs text-note">Type the password your bank gave you for its statements. It is used to read the files now and is not saved.</span>
+                <input className="input mt-1" type="password" autoComplete="off" aria-label="Password of the statements" value={pw} onChange={e => setPw(e.target.value)} />
+              </label>
+              <button type="submit" className="btn btn-ghost" disabled={!pw || !!busy}>Read again</button>
+            </form>
+          )}
           {willCreate.length > 0 && <div className="text-[13px] text-priv-strong">New account{willCreate.length === 1 ? '' : 's'} will be created: {willCreate.map(a => a.name).join(', ')}</div>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-[13px] text-note">{selCount} transactions from {sel.length} file{sel.length === 1 ? '' : 's'}{result.skipped ? ` · ${result.skipped} files read before` : ''}</span>
