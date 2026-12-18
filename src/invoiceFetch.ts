@@ -63,7 +63,9 @@ const TOTAL_LABELS = [/grand\s*total/i, /total\s*(amount\s*)?due|amount\s*due|ba
 const NOT_TOTAL = /sub\s*-?total|zwischensumme|total\s*(qty|quantity|weight|pieces|pcs|cartons|packages|net\s*weight|gross\s*weight)/i;
 const DATE_LABEL = /(invoice|rechnungs?)\s*-?\s*(date|datum)|\bdate\b|\bdatum\b/i;
 const NOT_DATE = /due|fällig|delivery|liefer|ship|order|bestell|valid|expiry/i;
-const DATE_IN_TEXT = /(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}[\s-][A-Za-z]{3}[a-z]*[\s-,]+\d{2,4}|[A-Za-z]{3}[a-z]*\s+\d{1,2},?\s+\d{4})/;
+// A date written year first (2026/12/30) is tried before the day-first form, and neither may start inside a longer number:
+// otherwise "2026/12/30" is read from its middle as 26/12/30.
+const DATE_IN_TEXT = /((?<!\d)\d{4}[./-]\d{1,2}[./-]\d{1,2}(?!\d)|(?<![\d./-])\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)|\d{1,2}[\s-][A-Za-z]{3}[a-z]*[\s-,]+\d{2,4}|[A-Za-z]{3}[a-z]*\s+\d{1,2},?\s+\d{4})/;
 const AMOUNT_IN_TEXT = /\d{1,3}(?:[,.']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
 /** A total converted into another currency is not the invoice's total. */
 const CONVERTED = /exchange\s*rate|wechselkurs|umrechnung|equivalent|gegenwert/i;

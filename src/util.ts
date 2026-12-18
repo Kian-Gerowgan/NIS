@@ -59,7 +59,8 @@ export function parseDate(v: unknown): string | null {
     return new Date(ms).toISOString().slice(0, 10);
   }
   const s = String(v).trim();
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  // Year first, with any of the usual separators: 2026-12-30, 2026/12/30, 2026.12.30.
+  let m = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/);
   if (m) return realDate(+m[1], +m[2], +m[3]);
   m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
   // Day first; a "month" above 12 means the date was written month first (07/17/2026).

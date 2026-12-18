@@ -426,7 +426,7 @@ export function NexusPanel({ open, onClose, app, page, pageLabel, shareable, wid
   const [reading, setReading] = useState(false);
   const pictures = useRef(new Map<number, string[]>());
   const pickDoc = useRef<HTMLInputElement>(null), pickPhoto = useRef<HTMLInputElement>(null), pickCamera = useRef<HTMLInputElement>(null);
-  const addFiles = async (list: FileList | null) => {
+  const addFiles = async (list: FileList | File[] | null) => {
     if (!list?.length) return;
     setFileNote(''); setReading(true);
     for (const file of [...list].slice(0, 6)) {
@@ -641,6 +641,10 @@ ${pageData.text}
               </button>
               <textarea ref={input} rows={2} aria-label="Message to NEXUS-01" placeholder="Ask NEXUS-01" value={text} onChange={e => setText(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
+                // A screenshot from the clipboard (Ctrl+V) or a file dropped here is attached like a chosen file.
+                onPaste={e => { const got = [...e.clipboardData.files]; if (got.length) { e.preventDefault(); void addFiles(got); } }}
+                onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+                onDrop={e => { const got = [...e.dataTransfer.files]; if (got.length) { e.preventDefault(); void addFiles(got); } }}
                 className="flex-1 min-w-0 resize-none bg-transparent outline-none text-[13px] text-ink placeholder:text-note" />
               {busy
                 ? <button type="button" aria-label="Stop" onClick={() => stop.current?.abort()} className="w-8 h-8 flex-none flex items-center justify-center rounded-lg bg-nx/20 text-nx-text hover:bg-nx/30">
