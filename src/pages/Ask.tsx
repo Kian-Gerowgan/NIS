@@ -1,5 +1,5 @@
-// Ask NEXUS-01: questions about the company, answered large enough to show in a meeting. The question is typed in the
-// NEXUS-01 panel beside the page; the answers stand here, newest last: one sentence, a few lines, and a
+// Ask NEXUS-01: questions about the company, answered large enough to show in a meeting. The question is typed in the field at the
+// foot of the page or in the NEXUS-01 panel beside it; the answers stand here, newest last: one sentence, a few lines, and a
 // chart or table.
 // The assistant reads only the company sets of askData.ts on this page, nothing private, and cannot change
 // anything. A chart is never drawn by the assistant: it names a set, and the app draws that set.
@@ -13,7 +13,7 @@ import { money, uid } from '../util';
 
 type Shape = 'bar' | 'line' | 'table';
 
-/** A blinking block and three dots: here the next answer will be written. */
+/** A blinking block and three dots, shown while NEXUS-01 has not written the first word of an answer. */
 const Waiting = ({ label }: { label: string }) => (
   <div className="flex items-baseline gap-1.5 py-2 text-[15px] leading-none" role="status">
     {/* One animation for both, so block and dots go on and off together. */}
@@ -103,6 +103,7 @@ export function Ask() {
   const [shapes, setShapes] = useState<Record<string, Shape>>({});
   const stop = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState('');
   useEffect(() => () => stop.current?.abort(), []);
   const { year, cur, sets } = useMemo(() => companySets(data), [data]);
   // The newest answer is the one being talked about: keep it in view.
@@ -134,7 +135,8 @@ ${setsAsText(sets)}
       if (!ctrl.signal.aborted) setError({ q: target.q, text: e instanceof TypeError ? unreachable() : (e as Error).message });
     } finally { setLive(null); stop.current = null; }
   };
-  // Questions are typed in the NEXUS-01 panel beside the page; while this page is open it hands them over here.
+  // Questions are typed in the field at the foot of the page, or in the NEXUS-01 panel beside it, which hands them over here.
+  const submit = () => { const q = draft.trim(); if (!q || !token || live) return; setDraft(''); void ask({ id: uid('ask'), q }); };
   const run = useRef(ask); run.current = ask;
   useEffect(() => {
     const on = (e: Event) => { const q = String((e as CustomEvent).detail || '').trim(); if (q) void run.current({ id: uid('ask'), q }); };
@@ -189,9 +191,16 @@ ${setsAsText(sets)}
         {shown.map(x => answer(x, x.answer!, false))}
         {live && answer(live.item, live.text, true)}
         {error && <div className="py-6 border-t border-line first:border-0 flex flex-col gap-2"><div className="text-[14px] text-note">{error.q}</div><div className="text-[15px] text-danger">{error.text}</div></div>}
-        {!live && <div className={shown.length || error ? 'pt-6 border-t border-line' : ''}><Waiting label="The answer to your next question appears here" /></div>}
+        {!live && !shown.length && !error && <div className="text-[15px] text-note py-2">No questions yet. Ask one in the field below; the answer appears here and stays until you remove it.</div>}
         <div ref={end} />
       </div>
+
+      {/* Always within reach, also when the NEXUS-01 panel is closed; on a phone it sits above the tab bar. */}
+      <form className="sticky bottom-20 md:bottom-4 z-10 flex items-center gap-2 p-2 rounded-xl border border-line bg-card shadow-lg" onSubmit={e => { e.preventDefault(); submit(); }}>
+        <input className="input flex-1 !border-0 !bg-transparent" aria-label="Question to NEXUS-01" value={draft} onChange={e => setDraft(e.target.value)} disabled={!token}
+          placeholder={token ? 'Ask a question about the company' : 'Open NEXUS-01 at the top right and enter the token first'} autoComplete="off" />
+        <button type="submit" className="btn btn-sm flex-none bg-nx/20 text-nx-text hover:bg-nx/30 disabled:opacity-40" disabled={!token || !!live || !draft.trim()}>{live ? 'Answering…' : 'Ask'}</button>
+      </form>
     </div>
   );
 }
