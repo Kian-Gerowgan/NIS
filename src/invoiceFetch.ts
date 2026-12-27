@@ -2,35 +2,13 @@
 // per file that is not in the app yet. A proposal is filled as far as the file allows: number and
 // name from the file name or the subfolder, date, total and currency from the text of the file.
 // A scan has no text, so its fields stay empty. Nothing is entered before you confirm it.
-import type { Currency, Data, InvoiceRecord } from './types';
+import type { Currency, Data, InvoiceProposal, InvoiceRecord } from './types';
 import { CURRENCIES } from './types';
 import type { Loaded } from './importers';
 import { norm, parseAmount, parseDate } from './util';
 
 export interface InvoiceFile { id: string; name: string; side: InvoiceRecord['side']; /** Subfolders below the configured folder. */ sub: string[]; }
-export interface Proposal {
-  /** Drive id of the file the proposal was read from. */
-  id: string;
-  /** All files of this invoice (the same invoice as Excel and as PDF, say). */
-  fileIds: string[];
-  fileName: string;
-  folder: string;
-  side: InvoiceRecord['side'];
-  party: string;
-  number: string;
-  date: string;
-  currency: Currency;
-  gross: string;
-  /** What could be read from the file itself. */
-  read: ('date' | 'total' | 'currency')[];
-  /** A proforma: listed, but left out of every total. */
-  proforma: boolean;
-  /** An invoice in the app that looks like the same one (same amount and name or date). */
-  likely?: string;
-  /** Why nothing was read, when that is the case. */
-  problem?: string;
-  cancelled: boolean;
-}
+export type Proposal = InvoiceProposal;
 
 export const INVOICE_FILE = /\.(pdf|xlsx?|csv|jpe?g|png)$/i;
 const READABLE = /\.(pdf|xlsx?|csv)$/i;

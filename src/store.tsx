@@ -90,6 +90,8 @@ function makeStore(data: Data, set: (fn: (d: Data) => Data) => void) {
       }),
     })),
     saveSettings: (s: Data['settings']) => set(d => classify({ ...d, settings: s })),
+    /** Changes some settings from what they are at that moment: for a save at the end of a long read, when other settings may have changed meanwhile. */
+    patchSettings: (f: (s: Data['settings']) => Partial<Data['settings']>) => set(d => ({ ...d, settings: { ...d.settings, ...f(d.settings) } })),
     replace: (d: Data) => set(() => classify(d)),
   };
 }

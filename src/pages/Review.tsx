@@ -1,11 +1,61 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Amount, Empty } from '../ui';
+import { InvoiceInbox } from './InvoiceInbox';
+import { REVIEW_SEGMENT } from './InvoiceFetchPanel';
 import { aed, longDate, money, norm, shortDate } from '../util';
 import type { Page } from '../App';
 
-/** One unassigned transaction at a time: Business or Private, with the fee breakdown. Keys: B, P, ←/→. */
+type Segment = 'transactions' | 'invoices';
+const wanted = (): Segment | null => { try { const s = sessionStorage.getItem(REVIEW_SEGMENT); sessionStorage.removeItem(REVIEW_SEGMENT); return s === 'invoices' ? s : null; } catch { return null; } };
+
+/** Review: what waits for a decision. Transactions to sort into business or private, and invoices read from new files. */
 export function Review({ go }: { go: (p: Page) => void }) {
+  const { data } = useStore();
+  const tx = data.transactions.filter(t => t.type === 'U').length;
+  const inv = (data.settings.invoiceInbox || []).length;
+  /** Nothing chosen: the page shows only the two things to review, each with its number. */
+  const [seg, setSeg] = useState<Segment | null>(wanted);
+  useEffect(() => {
+    const on = () => { const s = wanted(); if (s) setSeg(s); };
+    window.addEventListener(REVIEW_SEGMENT, on);
+    return () => window.removeEventListener(REVIEW_SEGMENT, on);
+  }, []);
+  const options: { v: Segment; label: string; n: number; hint: string }[] = [
+    { v: 'transactions', label: 'Transactions', n: tx, hint: 'to sort into business or private' },
+    { v: 'invoices', label: 'Invoices', n: inv, hint: 'from your Drive folders to check' },
+  ];
+  if (!seg) {
+    return (
+      <div className="flex flex-col gap-5">
+        <h1 className="m-0 text-2xl font-bold">Review</h1>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {options.map(o => (
+            <button key={o.v} type="button" onClick={() => setSeg(o.v)} className="bg-card border border-line rounded-xl p-5 text-left flex items-center justify-between gap-4 hover:bg-sel/50">
+              <span className="min-w-0">
+                <span className="block text-base font-bold">{o.label}</span>
+                <span className="block text-[13px] text-note mt-1">{o.n ? o.hint : 'nothing to review'}</span>
+              </span>
+              <span className={`text-3xl font-bold tnum ${o.n ? 'text-ink' : 'text-muted'}`}>{o.n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-2xl font-bold">Review · {seg === 'invoices' ? 'Invoices' : 'Transactions'}</h1>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSeg(null)}>‹ Back to Review</button>
+      </div>
+      {seg === 'invoices' ? <InvoiceInbox /> : <TransactionReview go={go} />}
+    </div>
+  );
+}
+
+/** One unassigned transaction at a time: Business or Private, with the fee breakdown. Keys: B, P, ←/→. */
+function TransactionReview({ go }: { go: (p: Page) => void }) {
   const { data, setType, patchTx, addRule } = useStore();
   const queue = useMemo(() => data.transactions.filter(t => t.type === 'U').sort((a, b) => (a.date < b.date ? 1 : -1)), [data.transactions]);
   const [selId, setSelId] = useState<string | null>(null);
@@ -41,7 +91,6 @@ export function Review({ go }: { go: (p: Page) => void }) {
   if (!cur) {
     return (
       <div className="flex flex-col gap-5">
-        <h1 className="m-0 text-2xl font-bold">Review</h1>
         <Empty title="All caught up">Every transaction is marked business or private.
           <div className="mt-4"><button type="button" className="btn btn-primary" onClick={() => go('transactions')}>Back to transactions</button></div>
         </Empty>
@@ -54,10 +103,7 @@ export function Review({ go }: { go: (p: Page) => void }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="m-0 text-2xl font-bold">Review</h1>
-        <div className="text-note mt-1">Business or private? {queue.length} left</div>
-      </div>
+      <div className="text-note -mt-2">Business or private? {queue.length} left</div>
       <div className="h-1.5 rounded bg-inset overflow-hidden"><div className="h-full bg-ink" style={{ width: `${Math.round(decided / Math.max(1, data.transactions.length) * 100)}%` }} /></div>
 
       <div className="flex flex-wrap gap-5 items-start">

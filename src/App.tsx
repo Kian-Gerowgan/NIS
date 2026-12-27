@@ -149,7 +149,7 @@ export function App() {
   const projects = orderedProjects(data);
   // The open project's subprojects in the menu; a second click on the project folds them away.
   const [foldedPr, setFoldedPr] = useState<string | null>(null);
-  const open = data.transactions.filter(t => t.type === 'U' && !t.internal).length;
+  const open = data.transactions.filter(t => t.type === 'U' && !t.internal).length + (data.settings.invoiceInbox || []).length;
   const balances = data.accounts.filter(a => a.balance != null && !a.closed);
   // The open accounts per bank, in the order the banks first appear, for the balances in the menu.
   const bankGroups = data.accounts.filter(a => !a.closed).reduce<{ key: string; label: string; date?: string; accounts: typeof data.accounts }[]>((gs, a) => {

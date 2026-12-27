@@ -359,9 +359,36 @@ export interface Settings {
   invoiceFolders?: InvoiceFolder[];
   /** Drive files set aside in "Fetch invoices" (not an invoice, or not wanted): not proposed again. */
   seenInvoiceFiles?: string[];
+  /** Invoices read from files by "Fetch data" that wait in Review until they are added or set aside. */
+  invoiceInbox?: InvoiceProposal[];
   /** Names of your own accounts / group companies (e.g. "My Company LLC"): transfers to or from them are
    *  moves between your own accounts, not business or private spending. */
   ownAccounts?: string[];
+}
+
+/** An invoice as read from a file in a Drive folder: a proposal, not in the invoice list before it is confirmed. */
+export interface InvoiceProposal {
+  /** Drive id of the file the proposal was read from. */
+  id: string;
+  /** All files of this invoice (the same invoice as Excel and as PDF, say). */
+  fileIds: string[];
+  fileName: string;
+  folder: string;
+  side: InvoiceRecord['side'];
+  party: string;
+  number: string;
+  date: string;
+  currency: Currency;
+  gross: string;
+  /** What could be read from the file itself. */
+  read: ('date' | 'total' | 'currency')[];
+  /** A proforma: listed, but left out of every total. */
+  proforma: boolean;
+  /** An invoice in the app that looks like the same one (same amount and name or date). */
+  likely?: string;
+  /** Why nothing was read, when that is the case. */
+  problem?: string;
+  cancelled: boolean;
 }
 
 /** A Drive folder with invoice files: outgoing invoices (debitor) or suppliers' invoices (creditor). */
