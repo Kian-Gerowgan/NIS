@@ -1,4 +1,5 @@
 import type { Account, Currency, Data, Tx } from './types';
+import { rateOf } from './types';
 
 export const uid = (p = 'x') => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -33,10 +34,10 @@ export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9äöüß]+/g
 /** Amount in AED: what the bank charged if known, else converted with the rates in Settings. */
 export function aed(t: Tx, rates: Data['settings']['rates']) {
   if (t.chargedAed != null) return t.chargedAed;
-  return t.currency === 'AED' ? t.amount : t.amount * (rates[t.currency] || 1);
+  return t.currency === 'AED' ? t.amount : t.amount * rateOf(rates, t.currency);
 }
 export const feesOf = (t: Tx) => (t.txFee || 0) + (t.fxFee || 0);
-export const toAed = (n: number, c: Currency, rates: Data['settings']['rates']) => (c === 'AED' ? n : n * (rates[c] || 1));
+export const toAed = (n: number, c: Currency, rates: Data['settings']['rates']) => (c === 'AED' ? n : n * rateOf(rates, c));
 
 export const accountLabel = (a?: Account) => (a ? (a.kind === 'card' ? a.name : `${a.name}`) : 'Unknown account');
 

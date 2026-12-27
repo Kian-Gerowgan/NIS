@@ -1,5 +1,6 @@
 // Invented demo data shown until the first Google Drive connection. Ids start with "demo-" so sync never uploads them by accident.
 import type { Account, Data, Tx } from './types';
+import { DEFAULT_RATES } from './types';
 
 // The company debit card draws from Wio AED, so card payments are in that account: it holds business
 // and private payments, so its new transactions go to Review unless the Excel list or a rule decides.
@@ -10,7 +11,7 @@ export const DEFAULT_ACCOUNTS: Account[] = [
   { id: 'acc-wio-gbp', name: 'Wio Business GBP', currency: 'GBP', kind: 'bank', defaultType: 'B' },
 ];
 
-export const DEFAULT_SETTINGS: Data['settings'] = { rates: { AED: 1, USD: 3.6725, EUR: 4.28, GBP: 4.9, CNY: 0.51 }, ratesDate: '2026-10-02' };
+export const DEFAULT_SETTINGS: Data['settings'] = { rates: { ...DEFAULT_RATES }, ratesDate: '2026-10-02' };
 
 const t = (id: string, date: string, accountId: string, counterparty: string, amount: number, currency: Tx['currency'], type: Tx['type'], extra: Partial<Tx> = {}): Tx =>
   ({ id: 'demo-' + id, date, accountId, counterparty, amount, currency, type, source: 'demo', ...extra });

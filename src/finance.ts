@@ -4,6 +4,7 @@
 // first imported bank statement, and from statement transactions marked Private from then on
 // (bank amount + fees), so nothing is counted twice.
 import type { Agreement, Currency, Data, Deal, IncomeSource, Project, ShipCur, TradeAccount, Tx } from './types';
+import { rateOf } from './types';
 import { aed, monthKey, norm, toAed } from './util';
 import { isOwnAccount } from './classify';
 
@@ -141,8 +142,8 @@ export const inPeriod = (date: string, p: Period) => !p || (date.slice(0, 7) >= 
 /** Converts between currencies through AED with the rates in Settings. */
 export function convert(amount: number, from: Currency, to: Currency, rates: Data['settings']['rates']) {
   if (from === to) return amount;
-  const inAed = from === 'AED' ? amount : amount * (rates[from] || 1);
-  return to === 'AED' ? inAed : inAed / (rates[to] || 1);
+  const inAed = from === 'AED' ? amount : amount * rateOf(rates, from);
+  return to === 'AED' ? inAed : inAed / rateOf(rates, to);
 }
 
 /** Active projects in the order chosen under Earnings. */

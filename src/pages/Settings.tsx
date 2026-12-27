@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { emptyData } from '../sample';
 import type { Currency, Data, InvoiceFolder, StatementFolder } from '../types';
+import { rateOf } from '../types';
 import { BANKS } from '../banks';
 import { download, longDate, norm, parseAmount, today } from '../util';
 import { learnedFrom, learnedType } from '../classify';
@@ -10,7 +11,7 @@ import { CAN_SERVER_SYNC, NEEDS_GATEWAY, SHARED_TALK, setNexusGateway, setNexusN
 
 export function Settings() {
   const { data, sync, saveSettings, replace } = useStore();
-  const [rates, setRates] = useState({ EUR: String(data.settings.rates.EUR), GBP: String(data.settings.rates.GBP), USD: String(data.settings.rates.USD), CNY: String(data.settings.rates.CNY ?? 0.51) });
+  const [rates, setRates] = useState({ EUR: String(data.settings.rates.EUR), GBP: String(data.settings.rates.GBP), USD: String(data.settings.rates.USD), CNY: String(data.settings.rates.CNY ?? 0.51), RUB: String(rateOf(data.settings.rates, 'RUB')) });
   const fileIn = useRef<HTMLInputElement>(null);
   const onServer = sync.mode === 'server';
   const hasToken = !!useNexusToken();
@@ -66,14 +67,14 @@ export function Settings() {
           </select>
         </label>
         <h3 className="m-0 text-sm font-semibold mt-2">Exchange rates for totals</h3>
-        <p className="m-0 text-note text-[13px]">Used to add up USD, EUR and GBP amounts in AED. Card payments always use what the bank actually charged.</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {(['USD', 'EUR', 'GBP', 'CNY'] as const).map(c => (
+        <p className="m-0 text-note text-[13px]">Used to add up amounts in other currencies in AED. Card payments always use what the bank actually charged.</p>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          {(['USD', 'EUR', 'GBP', 'CNY', 'RUB'] as const).map(c => (
             <label key={c} className="label">1 {c} in AED<input className="input tnum" inputMode="decimal" value={rates[c]} onChange={e => setRates(r => ({ ...r, [c]: e.target.value }))} /></label>
           ))}
         </div>
         <div className="flex items-center gap-3">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveSettings({ ...data.settings, rates: { AED: 1, USD: parseAmount(rates.USD) || 3.6725, EUR: parseAmount(rates.EUR) || data.settings.rates.EUR, GBP: parseAmount(rates.GBP) || data.settings.rates.GBP, CNY: parseAmount(rates.CNY) || data.settings.rates.CNY || 0.51 }, ratesDate: today() })}>Save rates</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveSettings({ ...data.settings, rates: { AED: 1, USD: parseAmount(rates.USD) || 3.6725, EUR: parseAmount(rates.EUR) || data.settings.rates.EUR, GBP: parseAmount(rates.GBP) || data.settings.rates.GBP, CNY: parseAmount(rates.CNY) || data.settings.rates.CNY || 0.51, RUB: parseAmount(rates.RUB) || rateOf(data.settings.rates, 'RUB') }, ratesDate: today() })}>Save rates</button>
           <span className="text-xs text-note">Last changed {data.settings.ratesDate ? longDate(data.settings.ratesDate) : '—'}</span>
         </div>
       </section>

@@ -51,8 +51,8 @@ const DATE_IN_TEXT = /((?<!\d)\d{4}[./-]\d{1,2}[./-]\d{1,2}(?!\d)|(?<![\d./-])\d
 const AMOUNT_IN_TEXT = /\d{1,3}(?:[,.']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
 /** A total converted into another currency is not the invoice's total. */
 const CONVERTED = /exchange\s*rate|wechselkurs|umrechnung|equivalent|gegenwert/i;
-const WORDS: [RegExp, Currency][] = [[/\beuros?\b/i, 'EUR'], [/\bdirhams?\b/i, 'AED'], [/\b(us\s*)?dollars?\b/i, 'USD'], [/\bpounds?\s*sterling\b/i, 'GBP'], [/\byuan\b|\brenminbi\b/i, 'CNY']];
-const SYMBOL: [RegExp, Currency][] = [[/€/, 'EUR'], [/£/, 'GBP'], [/\$/, 'USD'], [/¥|RMB/, 'CNY'], [/\bDhs?\b|د\.إ/, 'AED']];
+const WORDS: [RegExp, Currency][] = [[/\beuros?\b/i, 'EUR'], [/\bdirhams?\b/i, 'AED'], [/\b(us\s*)?dollars?\b/i, 'USD'], [/\bpounds?\s*sterling\b/i, 'GBP'], [/\byuan\b|\brenminbi\b/i, 'CNY'], [/\bro?ubles?\b/i, 'RUB']];
+const SYMBOL: [RegExp, Currency][] = [[/€/, 'EUR'], [/£/, 'GBP'], [/\$/, 'USD'], [/¥|RMB/, 'CNY'], [/₽/, 'RUB'], [/\bDhs?\b|د\.إ/, 'AED']];
 
 const currencyIn = (s: string): Currency | undefined => {
   const m = s.match(new RegExp(`\\b(${CURRENCIES.join('|')})\\b`));

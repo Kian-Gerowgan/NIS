@@ -1,6 +1,10 @@
 export type TxType = 'B' | 'P' | 'U';
-export type Currency = 'AED' | 'USD' | 'EUR' | 'GBP' | 'CNY';
-export const CURRENCIES: Currency[] = ['AED', 'USD', 'EUR', 'GBP', 'CNY'];
+export type Currency = 'AED' | 'USD' | 'EUR' | 'GBP' | 'CNY' | 'RUB';
+export const CURRENCIES: Currency[] = ['AED', 'USD', 'EUR', 'GBP', 'CNY', 'RUB'];
+/** What one unit is worth in AED until the owner sets his own rate in Settings. */
+export const DEFAULT_RATES: Record<Currency, number> = { AED: 1, USD: 3.6725, EUR: 4.28, GBP: 4.9, CNY: 0.51, RUB: 0.043 };
+/** The rate of a currency to AED: the owner's, or the starting value when data saved before the currency existed has none. */
+export const rateOf = (rates: Partial<Record<Currency, number>> | undefined, c: Currency): number => rates?.[c] || DEFAULT_RATES[c] || 1;
 
 export interface Account {
   id: string;

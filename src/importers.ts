@@ -3,7 +3,7 @@
 //  - any bank CSV or Excel export (columns detected by their headings, adjustable)
 //  - PDF statements (text lines that start with a date and contain an amount; best effort)
 import type { Account, Currency, RefEntry } from './types';
-import { CURRENCIES } from './types';
+import { CURRENCIES, rateOf } from './types';
 import { parseAmount, parseDate } from './util';
 
 export interface Draft {
@@ -389,7 +389,7 @@ export function parseWio(lines: string[], accounts: Account[], rates: Partial<Re
         target = [...same].reverse().find(d => !d.txFee && !d.feeNative);
       }
       if (target) {
-        const aedFee = row.cur === 'AED' ? fee : r2(fee * (rates[row.cur] || 1));
+        const aedFee = row.cur === 'AED' ? fee : r2(fee * rateOf(rates, row.cur));
         if (fx) target.fxFee = r2((target.fxFee || 0) + aedFee);
         else { target.txFee = r2((target.txFee || 0) + aedFee); if (row.cur !== 'AED') target.feeNative = r2((target.feeNative || 0) + fee); }
         continue;

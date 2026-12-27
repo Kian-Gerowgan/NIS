@@ -1,6 +1,7 @@
 // Statement readers per bank. Each one recognises its bank's PDF layout, finds the right account
 // (by account number, else bank + currency) and returns the transactions plus the account balances.
 import type { Account, Currency } from './types';
+import { rateOf } from './types';
 import { parseDate, parseAmount } from './util';
 import { isWio, parseWio, type Draft, type Loaded } from './importers';
 
@@ -134,7 +135,7 @@ function parseWioCsv(rows: unknown[][], accounts: Account[], rates: Rates, fileN
       const d: Draft = { key: `wcsv-${clean(row[C.ref])}`, ref: clean(row[C.ref]), date: parseDate(row[C.date])!, accountId: acc?.id || '', include: !!acc, counterparty: desc, amount: -fee, currency: cur };
       drafts.push(d); continue;
     }
-    const aedFee = cur === 'AED' ? fee : r2(fee * (rates[cur] || 1));
+    const aedFee = cur === 'AED' ? fee : r2(fee * rateOf(rates, cur));
     if (/foreign exchange/i.test(desc)) target.fxFee = r2((target.fxFee || 0) + aedFee);
     else { target.txFee = r2((target.txFee || 0) + aedFee); if (cur !== 'AED') target.feeNative = r2((target.feeNative || 0) + fee); }
   }
@@ -206,7 +207,7 @@ function parseNbdSheet(rows: unknown[][], accounts: Account[], rates: Rates): St
       counterparty: internal && !/^INWARD/i.test(l.narr) ? 'Exchange between own NBD accounts' : nbdName(l.narr), amount: l.amount, currency, note: l.narr.slice(0, 200), internal,
     };
     const fee = lines.filter(o => isFee(o) && o.ref === l.ref && /\d/.test(l.ref)).reduce((s, o) => s - o.amount, 0);
-    if (fee) { d.txFee = currency === 'AED' ? r2(fee) : r2(fee * (rates[currency] || 1)); if (currency !== 'AED') d.feeNative = r2(fee); }
+    if (fee) { d.txFee = currency === 'AED' ? r2(fee) : r2(fee * rateOf(rates, currency)); if (currency !== 'AED') d.feeNative = r2(fee); }
     drafts.push(d);
   });
   const balances = acc && current != null && (generated || period) ? [{ accountId: acc.id, value: current, date: generated || period!.to }] : [];
@@ -370,7 +371,7 @@ export function parseNbdAccount(lines: string[], accounts: Account[], rates: Rat
       counterparty: nbdAccountName(r.before, text), amount: signs[i] * r.amount, currency, balance: r.balance, note: text.slice(0, 200), internal,
     };
     const fee = r.ref ? rows.reduce((s, o, j) => s + (j !== i && o.ref === r.ref && isFee(o, j) && !isFee(r, i) ? o.amount : 0), 0) : 0;
-    if (fee) { d.txFee = currency === 'AED' ? r2(fee) : r2(fee * (rates[currency] || 1)); if (currency !== 'AED') d.feeNative = r2(fee); }
+    if (fee) { d.txFee = currency === 'AED' ? r2(fee) : r2(fee * rateOf(rates, currency)); if (currency !== 'AED') d.feeNative = r2(fee); }
     drafts.push(d);
   });
 
