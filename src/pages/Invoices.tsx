@@ -296,6 +296,7 @@ export function Invoices() {
 }
 
 /** Plain form for one invoice. Nothing is saved before Save. */
+export { Editor as InvoiceEditor };
 function Editor({ i, set, isNew, onSave, onCancel, onDelete }: { i: InvoiceRecord; set: (i: InvoiceRecord) => void; isNew: boolean; onSave: () => void; onCancel: () => void; onDelete: () => void }) {
   const text = (label: string, value: string, on: (v: string) => void, cls = '', type = 'text') => <label className={`label ${cls}`}>{label}<input className="input" type={type} value={value} onChange={e => on(e.target.value)} /></label>;
   const num = (label: string, value: number | undefined, on: (v: number | undefined) => void, cls = '') => (

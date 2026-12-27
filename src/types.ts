@@ -361,6 +361,8 @@ export interface Settings {
   seenInvoiceFiles?: string[];
   /** Invoices read from files by "Fetch data" that wait in Review until they are added or set aside. */
   invoiceInbox?: InvoiceProposal[];
+  /** Review › Entries to fix: lines marked "It is right" (invoice id and kind of problem), not shown again. */
+  checkedInvoices?: string[];
   /** Names of your own accounts / group companies (e.g. "My Company LLC"): transfers to or from them are
    *  moves between your own accounts, not business or private spending. */
   ownAccounts?: string[];

@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Amount, Empty } from '../ui';
 import { InvoiceInbox } from './InvoiceInbox';
+import { InvoiceFixes } from './InvoiceFixes';
+import { invoiceIssues } from '../invoiceChecks';
 import { REVIEW_SEGMENT } from './InvoiceFetchPanel';
 import { aed, longDate, money, norm, shortDate } from '../util';
 import type { Page } from '../App';
 
-type Segment = 'transactions' | 'invoices';
+type Segment = 'transactions' | 'invoices' | 'fixes';
+const TITLE: Record<Segment, string> = { transactions: 'Transactions', invoices: 'Invoices', fixes: 'Entries to fix' };
 const wanted = (): Segment | null => { try { const s = sessionStorage.getItem(REVIEW_SEGMENT); sessionStorage.removeItem(REVIEW_SEGMENT); return s === 'invoices' ? s : null; } catch { return null; } };
 
 /** Review: what waits for a decision. Transactions to sort into business or private, and invoices read from new files. */
@@ -14,6 +17,7 @@ export function Review({ go }: { go: (p: Page) => void }) {
   const { data } = useStore();
   const tx = data.transactions.filter(t => t.type === 'U').length;
   const inv = (data.settings.invoiceInbox || []).length;
+  const fixes = useMemo(() => invoiceIssues(data).length, [data.invoiceBook, data.settings.checkedInvoices]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Nothing chosen: the page shows only the two things to review, each with its number. */
   const [seg, setSeg] = useState<Segment | null>(wanted);
   useEffect(() => {
@@ -22,14 +26,15 @@ export function Review({ go }: { go: (p: Page) => void }) {
     return () => window.removeEventListener(REVIEW_SEGMENT, on);
   }, []);
   const options: { v: Segment; label: string; n: number; hint: string }[] = [
-    { v: 'transactions', label: 'Transactions', n: tx, hint: 'to sort into business or private' },
-    { v: 'invoices', label: 'Invoices', n: inv, hint: 'from your Drive folders to check' },
+    { v: 'transactions', label: 'Transactions', n: tx, hint: 'business or private' },
+    { v: 'invoices', label: 'Invoices', n: inv, hint: 'new files to check' },
+    { v: 'fixes', label: 'Entries to fix', n: fixes, hint: 'invoices that look wrong' },
   ];
   if (!seg) {
     return (
       <div className="flex flex-col gap-5">
         <h1 className="m-0 text-2xl font-bold">Review</h1>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {options.map(o => (
             <button key={o.v} type="button" onClick={() => setSeg(o.v)} className="bg-card border border-line rounded-xl p-5 text-left flex items-center justify-between gap-4 hover:bg-sel/50">
               <span className="min-w-0">
@@ -46,10 +51,10 @@ export function Review({ go }: { go: (p: Page) => void }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 text-2xl font-bold">Review · {seg === 'invoices' ? 'Invoices' : 'Transactions'}</h1>
+        <h1 className="m-0 text-2xl font-bold">Review · {TITLE[seg]}</h1>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSeg(null)}>‹ Back to Review</button>
       </div>
-      {seg === 'invoices' ? <InvoiceInbox /> : <TransactionReview go={go} />}
+      {seg === 'invoices' ? <InvoiceInbox /> : seg === 'fixes' ? <InvoiceFixes /> : <TransactionReview go={go} />}
     </div>
   );
 }
