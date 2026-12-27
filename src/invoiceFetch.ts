@@ -63,9 +63,13 @@ const TOTAL_LABELS = [/grand\s*total/i, /total\s*(amount\s*)?due|amount\s*due|ba
 const NOT_TOTAL = /sub\s*-?total|zwischensumme|total\s*(qty|quantity|weight|pieces|pcs|cartons|packages|net\s*weight|gross\s*weight)/i;
 const DATE_LABEL = /(invoice|rechnungs?)\s*-?\s*(date|datum)|\bdate\b|\bdatum\b/i;
 const NOT_DATE = /due|fällig|delivery|liefer|ship|order|bestell|valid|expiry/i;
+/** A date label that is not the invoice date ("Due Date", "Delivery Date"), and the print date of a blank form. */
+const OTHER_DATE = /(due|fällig\w*|delivery|liefer\w*|ship\w*|order|bestell\w*|valid\w*|expiry)\s*-?\s*(date|datum)|e-?form\b.*$/gi;
+/** Some PDFs print a word in pieces ("D  EC  06, 2024"): a single letter and the two after it are put together again. */
+const joinLetters = (s: string) => s.replace(/\b([A-Za-z])\s{1,2}([A-Za-z]{2})\b/g, '$1$2');
 // A date written year first (2026/12/30) is tried before the day-first form, and neither may start inside a longer number:
 // otherwise "2026/12/30" is read from its middle as 26/12/30.
-const DATE_IN_TEXT = /((?<!\d)\d{4}[./-]\d{1,2}[./-]\d{1,2}(?!\d)|(?<![\d./-])\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)|\d{1,2}[\s-][A-Za-z]{3}[a-z]*[\s-,]+\d{2,4}|[A-Za-z]{3}[a-z]*\s+\d{1,2},?\s+\d{4})/;
+const DATE_IN_TEXT = /((?<!\d)\d{4}[./-]\d{1,2}[./-]\d{1,2}(?!\d)|(?<![\d./-])\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)|\d{1,2}[\s-][A-Za-z]{3}[a-z]*[\s-,]+\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[.\s]+\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4})/i;
 const AMOUNT_IN_TEXT = /\d{1,3}(?:[,.']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?/g;
 /** A total converted into another currency is not the invoice's total. */
 const CONVERTED = /exchange\s*rate|wechselkurs|umrechnung|equivalent|gegenwert/i;
@@ -111,13 +115,16 @@ export function readInvoiceText(loaded: Loaded): { date?: string; gross?: number
   // Date: a line that names the invoice date, else the first date in the file.
   const dateIn = (r: unknown[]) => {
     for (const c of r) { const d = saneDate(c instanceof Date ? parseDate(c) : null); if (d) return d; }
-    const m = text(r).match(DATE_IN_TEXT);
+    const m = text(r).match(DATE_IN_TEXT) || joinLetters(text(r)).match(DATE_IN_TEXT);
     return m ? saneDate(parseDate(m[1])) : null;
   };
   for (let i = 0; i < rows.length && !out.date; i++) {
     const t = text(rows[i]);
-    if (!DATE_LABEL.test(t) || NOT_DATE.test(t)) continue;
-    out.date = dateIn(rows[i]) || dateIn(rows[i + 1] || []) || undefined;
+    // The label counts when it is not one of the other dates; a word like "Delivery" elsewhere in the line does not rule it out.
+    if (!DATE_LABEL.test(t.replace(OTHER_DATE, ' '))) continue;
+    // The date stands in the line itself or in one of the two below it (a table head, then its values).
+    const below = (n: number) => { const s = text(rows[i + n] || []); return s.replace(OTHER_DATE, '') !== s ? null : dateIn(rows[i + n] || []); };
+    out.date = dateIn(rows[i].map(c => (c instanceof Date ? c : String(c ?? '').replace(OTHER_DATE, ' ')))) || below(1) || below(2) || undefined;
   }
   for (let i = 0; i < Math.min(rows.length, 60) && !out.date; i++) if (!NOT_DATE.test(text(rows[i]))) out.date = dateIn(rows[i]) || undefined;
 

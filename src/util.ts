@@ -70,7 +70,8 @@ export function parseDate(v: unknown): string | null {
     const mi = MONTHS.findIndex(x => x.toLowerCase() === m![2].toLowerCase());
     if (mi >= 0) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${String(mi + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
   }
-  m = s.match(/^([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})/);
+  // Month name first, with a space or a dot after it and with or without spaces around the comma: "Jun 2, 2026", "June.2,2026".
+  m = s.match(/^([A-Za-z]{3})[a-z]*[.\s]+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4})/);
   if (m) {
     const mi = MONTHS.findIndex(x => x.toLowerCase() === m![1].toLowerCase());
     if (mi >= 0) return `${m[3]}-${String(mi + 1).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
