@@ -41,13 +41,22 @@ function parse(text: string, sets: AskSet[]): { key: string; body: string; show?
 
 const fmt = (v: number, unit: string, name = '') => (unit === '%' || /%/.test(name) ? `${v.toFixed(1)} %` : /^days/i.test(name) ? String(v) : money(Math.round(v)).replace(/\.00$/, ''));
 const FILL = ['bg-nfi', 'bg-edge', 'bg-white/25'], STROKE = ['rgb(var(--nfi))', 'rgb(var(--muted))', 'rgb(var(--soft))'];
+// Money coming in is a dark green and money going out a dark red, both muted to sit with the page; every other series keeps its place colour.
+// The net between them is a light grey, so the chart carries two colours and not three.
+const TINT: Record<string, string> = { 'Money in': '#2F7D5B', 'Money out': '#9C4442', Net: '#B4BECF' };
+const tint = (name: string) => (TINT[name] ? { backgroundColor: TINT[name] } : undefined);
 
 function SetChart({ set, as }: { set: AskSet; as: Shape }) {
   // Only series in the set's own unit can share a scale; the others (a share, days) show in the table.
   const plain = set.series.filter(s => !/%|^days/i.test(s.name) || set.unit === '%');
   const max = Math.max(1, ...plain.flatMap(s => s.values.map(v => Math.abs(v))));
+  // In most sets the first series is the main one and the others compare with it (actual against budget), so it is
+  // drawn heavier. Money in, money out and their net are equals: same weight, and more room between the months.
+  const even = plain.length > 1 && plain.every(s => TINT[s.name]);
+  // With amounts on both sides of zero the bars start at a zero line in the middle: plus to the right, minus to the left.
+  const split = even && plain.some(s => s.values.some(v => v < 0));
   const legend = plain.length > 1 && (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-note">{plain.map((s, i) => <span key={s.name} className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-sm ${FILL[i % 3]}`} aria-hidden="true" />{s.name}</span>)}</div>
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-note">{plain.map((s, i) => <span key={s.name} className="flex items-center gap-1.5"><span className={`w-2.5 h-2.5 rounded-sm ${FILL[i % 3]}`} style={tint(s.name)} aria-hidden="true" />{s.name}</span>)}</div>
   );
   if (as === 'table' || !plain.length) return (
     <div className="overflow-x-auto border border-line rounded-xl">
@@ -59,32 +68,41 @@ function SetChart({ set, as }: { set: AskSet; as: Shape }) {
   );
   if (as === 'line') {
     const W = 600, H = 220, L = 8, R = 8, T = 14, B = 26, n = set.labels.length;
-    const x = (i: number) => (n > 1 ? L + (i * (W - L - R)) / (n - 1) : W / 2), y = (v: number) => T + (1 - Math.max(0, v) / max) * (H - T - B);
+    const x = (i: number) => (n > 1 ? L + (i * (W - L - R)) / (n - 1) : W / 2), all = plain.flatMap(s => s.values);
+    // Many months with their year do not fit side by side: the year shows on a January inside the range only.
+    const short = (l: string, i: number) => (n > 8 && /^[A-Z][a-z]{2} \d{4}$/.test(l) ? (i > 0 && i < n - 1 && l.startsWith('Jan') ? `${l.slice(0, 3)} '${l.slice(-2)}` : l.slice(0, 3)) : l);
+    // Amounts below zero (money out, a negative net) are drawn below the zero line instead of being cut off at it.
+    const hi = Math.max(1, ...all), lo = Math.min(0, ...all), y = (v: number) => T + ((hi - v) / (hi - lo)) * (H - T - B);
     return (
       <div className="flex flex-col gap-2">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${set.title}: ${plain.map(s => `${s.name} ${s.values.map(v => fmt(v, set.unit)).join(', ')}`).join('; ')}`}>
-          <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="rgb(var(--line))" />
+          <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke="rgb(var(--line))" />
           {plain.map((s, si) => <g key={s.name}>
-            <polyline fill="none" stroke={STROKE[si % 3]} strokeWidth={si ? 1.5 : 2.5} points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
-            {s.values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={si ? 2.5 : 3.5} fill={STROKE[si % 3]} />)}
+            <polyline fill="none" stroke={TINT[s.name] || STROKE[si % 3]} strokeWidth={even ? 2 : si ? 1.5 : 2.5} points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} />
+            {s.values.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={even ? 3 : si ? 2.5 : 3.5} fill={TINT[s.name] || STROKE[si % 3]} />)}
           </g>)}
-          {set.labels.map((l, i) => <text key={l} x={x(i)} y={H - 7} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} fontSize="13" fill="rgb(var(--note))">{l}</text>)}
-          <text x={L} y={11} fontSize="13" fill="rgb(var(--note))">top = {fmt(max, set.unit)} {set.unit === '%' ? '' : set.unit}</text>
+          {set.labels.map((l, i) => <text key={l} x={x(i)} y={H - 7} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} fontSize="13" fill="rgb(var(--note))">{short(l, i)}</text>)}
+          <text x={L} y={11} fontSize="13" fill="rgb(var(--note))">top = {fmt(hi, set.unit)} {set.unit === '%' ? '' : set.unit}{lo < 0 ? ` · bottom = ${fmt(lo, set.unit)}` : ''}</text>
         </svg>
         {legend}
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col ${even ? 'gap-6' : 'gap-3'}`}>
       {set.labels.map((l, i) => (
         <div key={l + i} className="grid grid-cols-[minmax(7rem,12rem)_1fr] gap-x-4 items-center">
           <div className="text-[14px] font-semibold truncate" title={l}>{l}</div>
-          <div className="flex flex-col gap-1">
+          <div className={`relative flex flex-col ${even ? 'gap-0' : 'gap-1'}`}>
+            {split && <div className="absolute -inset-y-2 left-0 right-[6.5rem] pointer-events-none" aria-hidden="true"><div className="absolute inset-y-0 left-1/2 w-px bg-edge" /></div>}
             {plain.map((s, si) => (
-              <div key={s.name} className="flex items-center gap-2">
-                <div className="flex-1 min-w-0"><div className={`${si ? 'h-2' : 'h-3.5'} rounded-sm ${FILL[si % 3]}`} style={{ width: `max(2px, ${(Math.abs(s.values[i]) / max) * 100}%)` }} /></div>
-                <div className={`w-24 flex-none text-right tnum ${si ? 'text-[13px] text-note' : 'text-[14px] font-semibold'}`}>{fmt(s.values[i], set.unit)}</div>
+              <div key={s.name} className={`flex items-center gap-2 ${even ? 'h-[18px]' : ''}`}>
+                {split
+                  ? <div className="relative flex-1 min-w-0 h-[13px]">
+                      <div className={`absolute inset-y-0 rounded-sm ${FILL[si % 3]}`} style={{ width: `max(2px, ${(Math.abs(s.values[i]) / max) * 50}%)`, ...(s.values[i] < 0 ? { right: '50%' } : { left: '50%' }), ...tint(s.name) }} />
+                    </div>
+                  : <div className="flex-1 min-w-0"><div className={`${even ? 'h-[13px]' : si ? 'h-2' : 'h-3.5'} rounded-sm ${FILL[si % 3]}`} style={{ width: `max(2px, ${(Math.abs(s.values[i]) / max) * 100}%)`, ...tint(s.name) }} /></div>}
+                <div className={`w-24 flex-none text-right tnum ${even ? 'text-[14px] leading-none' : si ? 'text-[13px] text-note' : 'text-[14px] font-semibold'}`}>{fmt(s.values[i], set.unit)}</div>
               </div>
             ))}
           </div>
@@ -177,7 +195,7 @@ ${setsAsText(sets)}
         {chart && <div className="flex flex-col gap-2 mt-1">
           <div className="text-[13px] font-semibold text-note">{chart.set.title}{chart.set.unit !== '%' ? ` · ${chart.set.unit}` : ''}</div>
           <SetChart set={chart.set} as={as} />
-          <div className="text-[13px] text-note">Drawn by NFI from its own figures, as they were when the answer was given{chart.set.note ? ` · ${chart.set.note}` : ''}</div>
+          <div className="text-[13px] text-note">Drawn by NFI from its own figures, as they were when the answer was given</div>
         </div>}
         <div className="flex flex-wrap items-center gap-2">
           {running ? <button type="button" className="btn btn-sm" onClick={() => stop.current?.abort()}>Stop</button> : <>
