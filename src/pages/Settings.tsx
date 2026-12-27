@@ -6,7 +6,7 @@ import { BANKS } from '../banks';
 import { download, longDate, norm, parseAmount, today } from '../util';
 import { learnedFrom, learnedType } from '../classify';
 import { Segmented, TypeMark, ask, tell } from '../ui';
-import { CAN_SERVER_SYNC, NEEDS_GATEWAY, setNexusGateway, setNexusName, setNexusToken, useNexusGateway, useNexusName, useNexusToken } from '../Nexus';
+import { CAN_SERVER_SYNC, NEEDS_GATEWAY, SHARED_TALK, setNexusGateway, setNexusName, setNexusToken, useNexusGateway, useNexusName, useNexusToken } from '../Nexus';
 
 export function Settings() {
   const { data, sync, saveSettings, replace } = useStore();
@@ -146,7 +146,7 @@ function NexusConnection() {
       </label>
       <div className="flex flex-col gap-1.5 border-t border-line pt-3">
         <span className="text-xs text-muted">What NEXUS-01 keeps in mind · {notes.length} {notes.length === 1 ? 'note' : 'notes'}</span>
-        <span className="text-xs text-note">Notes it wrote down while you talked: preferences, corrections, who someone is. They go along with every question, are saved with your data, and so are the same on every device. The conversation itself is kept in this browser only.</span>
+        <span className="text-xs text-note">Notes it wrote down while you talked: preferences, corrections, who someone is. They go along with every question, are saved with your data, and so are the same on every device. {SHARED_TALK ? 'The conversation is the same one as in Telegram: your gateway keeps it and starts a new one each morning.' : 'The conversation itself is kept in this browser only.'}</span>
         {notes.length === 0 && <span className="text-[13px] text-muted">Nothing yet. Tell NEXUS-01 what it should remember.</span>}
         {notes.map(n => (
           <div key={n.id} className="flex items-start gap-2 text-[13px]">
