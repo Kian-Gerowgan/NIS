@@ -152,8 +152,10 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
       let merged: Data, conflicts = 0;
       if (!m.base) merged = local.sample ? remote : adopt(local, remote);
       else ({ data: merged, conflicts } = merge(m.base, local, remote));
-      if (canon(merged) !== canon(remote)) { m.baseVersion = await server.save(merged, got.version); m.copyPending = true; }
+      if (canon(merged) !== canon(remote)) m.baseVersion = await server.save(merged, got.version);
       else m.baseVersion = got.version;
+      // The server holds something new, whoever saved it: the copy in Drive is due on this device too.
+      m.copyPending = true;
       result = merged;
       const now = dataRef.current;
       const apply = now === local ? merged : merge(strip(local), now, merged).data;
