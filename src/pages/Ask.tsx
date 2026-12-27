@@ -144,7 +144,8 @@ ${setsAsText(sets)}
     return () => window.removeEventListener('nl:ask', on);
   }, []);
 
-  // An answer: the question small, the key sentence large, then the explanation and what NFI draws for it.
+  // Laid out like a chat: the question in a bubble on the right, the answer in one on the left, with its key sentence
+  // in bold, the explanation and what NFI draws for it.
   const answer = (item: AskItem, text: string, running: boolean) => {
     const chart = running ? undefined : item.chart;
     const p = parse(text, chart ? [chart.set] : sets);
@@ -152,12 +153,13 @@ ${setsAsText(sets)}
     const from = chart ? SET_PAGE[chart.set.id] : undefined;
     const when = item.at ? new Date(item.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     return (
-      <article key={item.id} className="flex flex-col gap-4 py-6 border-t border-line first:border-0 first:pt-0">
-        <div className="text-[14px] text-note">{item.q}</div>
+      <article key={item.id} className="flex flex-col gap-2.5 py-4">
+        <div className="self-end max-w-[85%] md:max-w-[70%] rounded-2xl rounded-br-sm border border-line bg-card px-4 py-2.5 text-[15px] leading-relaxed">{item.q}</div>
+        <div className={`self-start flex flex-col gap-3 rounded-2xl rounded-bl-sm border border-nfi/25 bg-nfi/10 px-4 py-3 ${chart ? 'w-full md:w-[85%]' : 'max-w-[92%] md:max-w-[75%]'}`}>
         {running && !text && <Waiting label="NEXUS-01 is reading the figures" />}
-        {p.key && <div className="text-2xl sm:text-[28px] font-bold leading-snug max-w-[40ch]">{p.key}</div>}
-        {p.body && <div className="text-[15px] leading-relaxed text-ink/90 max-w-[70ch]"><Markdown text={p.body} /></div>}
-        {chart && <div className="flex flex-col gap-2 mt-1 max-w-[56rem]">
+        {p.key && <div className="text-[16px] font-bold leading-snug">{p.key}</div>}
+        {p.body && <div className="text-[15px] leading-relaxed text-ink/90"><Markdown text={p.body} /></div>}
+        {chart && <div className="flex flex-col gap-2 mt-1">
           <div className="text-[13px] font-semibold text-note">{chart.set.title}{chart.set.unit !== '%' ? ` · ${chart.set.unit}` : ''}</div>
           <SetChart set={chart.set} as={as} />
           <div className="text-[13px] text-note">Drawn by NFI from its own figures, as they were when the answer was given{chart.set.note ? ` · ${chart.set.note}` : ''}</div>
@@ -168,8 +170,9 @@ ${setsAsText(sets)}
             {from && <a href={`#${from.page}`} onClick={() => window.scrollTo(0, 0)} className="btn btn-sm no-underline">Open {from.label} ›</a>}
             <button type="button" className="btn btn-ghost btn-sm" disabled={!token || !!live} onClick={() => ask(item)}>Ask again</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => deleteItems('asks', [item.id])}>Remove</button>
-            {when && <span className="ml-auto text-[13px] text-note">answered {when}</span>}
+            {when && <span className="ml-auto pl-3 text-[13px] text-note">answered {when}</span>}
           </>}
+        </div>
         </div>
       </article>
     );
@@ -190,7 +193,7 @@ ${setsAsText(sets)}
       <div className="flex flex-col" aria-live="polite">
         {shown.map(x => answer(x, x.answer!, false))}
         {live && answer(live.item, live.text, true)}
-        {error && <div className="py-6 border-t border-line first:border-0 flex flex-col gap-2"><div className="text-[14px] text-note">{error.q}</div><div className="text-[15px] text-danger">{error.text}</div></div>}
+        {error && <div className="py-4 flex flex-col gap-2.5"><div className="self-end max-w-[85%] md:max-w-[70%] rounded-2xl rounded-br-sm border border-line bg-card px-4 py-2.5 text-[15px] leading-relaxed">{error.q}</div><div className="self-start max-w-[92%] md:max-w-[75%] rounded-2xl rounded-bl-sm border border-danger/40 px-4 py-3 text-[15px] text-danger">{error.text}</div></div>}
         {!live && !shown.length && !error && <div className="text-[15px] text-note py-2">No questions yet. Ask one in the field below; the answer appears here and stays until you remove it.</div>}
         <div ref={end} />
       </div>
