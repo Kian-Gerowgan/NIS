@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { ask } from '../ui';
 import { downloadForRead, hasReadToken, listFolderDeep, loadGoogleSignIn, resolveFolder, signInRead } from '../drive';
-import { INVOICE_FILE, canRead, groupFiles, invoiceKnown, proposalReady, propose, type InvoiceFile, type Proposal } from '../invoiceFetch';
+import { INVOICE_FILE, canRead, groupFiles, invoiceKnown, proformaName, proposalReady, propose, skipNames, type InvoiceFile, type Proposal } from '../invoiceFetch';
 import { loadFile } from '../importers';
 import { CURRENCIES } from '../types';
 import type { Currency, InvoiceRecord } from '../types';
@@ -19,6 +19,8 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<Proposal[] | null>(null);
   const [known, setKnown] = useState(0);
+  /** Proformas found in this fetch: never proposed, and remembered so they are not read again. */
+  const [proformas, setProformas] = useState(0);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<string | null>(null);
   /** Files in subfolders that are left out (Settings): never proposed; invoices added from them earlier can be removed. */
@@ -27,7 +29,7 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
   useEffect(() => { loadGoogleSignIn().catch(() => {}); }, []);
 
   const run = async () => {
-    setError(null); setDone(null); setRows(null);
+    setError(null); setDone(null); setRows(null); setProformas(0);
     try {
       if (!hasReadToken()) { setBusy('Waiting for Google…'); await signInRead(); }
       const files: InvoiceFile[] = [];
@@ -37,30 +39,35 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
         const f = updated[i];
         setBusy(`Looking for ${f.side} invoices…`);
         if (!f.folderId) updated[i] = { ...f, folderId: await resolveFolder(f.path) };
-        const skip = (f.skip || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        const skip = skipNames(f.skip);
         for (const x of await listFolderDeep(updated[i].folderId!)) {
           if (!INVOICE_FILE.test(x.name)) continue;
           if (x.sub.some(s => skip.includes(s.trim().toLowerCase()))) { out0.add(x.id); continue; }
           files.push({ id: x.id, name: x.name, side: f.side, sub: x.sub });
         }
       }
-      if (updated.some((f, i) => f.folderId !== folders[i].folderId)) saveSettings({ ...data.settings, invoiceFolders: updated });
       setLeftOut(out0);
       const groups = groupFiles(files);
       const fresh = groups.filter(g => !invoiceKnown(data, g));
       setKnown(groups.length - fresh.length);
       const out: Proposal[] = [];
+      const pro: string[] = [];
       for (let i = 0; i < fresh.length; i++) {
         const f = fresh[i][0];
+        if (fresh[i].some(x => proformaName(x.name))) { pro.push(...fresh[i].map(x => x.id)); continue; }
         setBusy(`Reading invoices · ${i + 1} of ${fresh.length} · ${f.name}`);
         if (!canRead(f.name)) { out.push(propose(data, fresh[i], undefined, 'Picture · fill in by hand')); continue; }
         try {
           const blob = await downloadForRead(f.id);
           const loaded = await loadFile(new File([blob], f.name, { type: blob.type }));
           const p = propose(data, fresh[i], loaded);
+          if (p.proforma) { pro.push(...p.fileIds); continue; }
           out.push(p.read.length ? p : { ...p, problem: 'No text in the file · fill in by hand' });
         } catch (e: any) { out.push(propose(data, fresh[i], undefined, `Could not read: ${e?.message || String(e)}`)); }
       }
+      const foldersChanged = updated.some((f, i) => f.folderId !== folders[i].folderId);
+      if (pro.length || foldersChanged) saveSettings({ ...data.settings, invoiceFolders: updated, seenInvoiceFiles: [...new Set([...(data.settings.seenInvoiceFiles || []), ...pro])] });
+      setProformas(new Set(pro).size);
       out.sort((a, b) => (a.side === b.side ? (a.date < b.date ? 1 : a.date > b.date ? -1 : a.fileName.localeCompare(b.fileName)) : a.side === 'debitor' ? -1 : 1));
       setRows(out);
       setChosen(new Set(out.filter(p => !p.cancelled && !p.likely && proposalReady(p)).map(p => p.id)));
@@ -123,7 +130,7 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="font-semibold">Fetch invoices from Google Drive</div>
-          <div className="text-[13px] text-note">{folders.map(f => (f.side === 'debitor' ? 'Debitor' : 'Creditor')).join(' · ')} folders · only invoices not in the app yet · nothing is added before you confirm</div>
+          <div className="text-[13px] text-note">{folders.map(f => (f.side === 'debitor' ? 'Debitor' : 'Creditor')).join(' · ')} folders · only invoices not in the app yet · proformas are left out · nothing is added before you confirm</div>
         </div>
         <button type="button" className="btn btn-primary" onClick={run} disabled={!!busy}>{busy ? 'Fetching…' : 'Fetch invoices'}</button>
       </div>
@@ -141,7 +148,7 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
       {done && <div className="text-[13px] text-earn-strong" role="status">{done}</div>}
 
       {rows && (rows.length === 0 ? (
-        <div className="text-[13px] text-muted">No new invoice files{known ? ` · ${known} already in the app` : ''}.</div>
+        <div className="text-[13px] text-muted">No new invoice files{known ? ` · ${known} already in the app` : ''}{proformas ? ` · ${proformas} proforma file${proformas === 1 ? '' : 's'} left out` : ''}.</div>
       ) : (
         <>
           <div className="border border-line rounded-xl overflow-auto max-h-[520px]">
@@ -186,7 +193,7 @@ export function InvoiceFetchPanel({ go, auto = 0 }: { go: (p: Page) => void; /**
             </table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[13px] text-note">{sel.length} of {rows.length} ready to add{known ? ` · ${known} already in the app` : ''} · check the figures against the file before adding</span>
+            <span className="text-[13px] text-note">{sel.length} of {rows.length} ready to add{known ? ` · ${known} already in the app` : ''}{proformas ? ` · ${proformas} proforma file${proformas === 1 ? '' : 's'} left out` : ''} · check the figures against the file before adding</span>
             <div className="flex gap-2">
               <button type="button" className="btn btn-ghost" title="Everything listed here counts as handled; only files added later are proposed" onClick={setAllAside}>Set all aside</button>
               <button type="button" className="btn btn-ghost" onClick={() => setRows(null)}>Close</button>

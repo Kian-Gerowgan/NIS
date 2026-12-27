@@ -138,6 +138,13 @@ export function readInvoiceText(loaded: Loaded): { date?: string; gross?: number
 
 export const canRead = (name: string) => READABLE.test(name);
 
+/** The subfolders to leave out, from the field in Settings: names apart by commas. A pasted path counts by its last folder, quotes are dropped. */
+export const skipNames = (skip?: string) => (skip || '').split(',')
+  .map(s => s.replace(/["']/g, '').trim().replace(/[\\/]+$/, '').split(/[\\/]/).pop()!.trim().toLowerCase()).filter(Boolean);
+
+/** A proforma by its file name: "PI", "Proforma" or "Pro-forma" standing as a word of its own ("PI2173", "Sample PI - …"). */
+export const proformaName = (name: string) => /(^|[^a-z])(pi|pro[\s-]?forma)([^a-z]|$)/i.test(name);
+
 const first = (s: string) => norm(s).split(' ')[0];
 /** An invoice already in the app with the same amount and the same name or date: most likely this one, entered under another number. */
 export function likelySame(d: Data, p: { side: InvoiceRecord['side']; party: string; date: string; gross: string }): InvoiceRecord | undefined {
