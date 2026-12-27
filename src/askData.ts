@@ -3,7 +3,7 @@
 // Only the company is in here: no income, commission, settlement or private spending of a person, and no
 // single cost lines (the operating costs go as one sum).
 import { budgetActuals } from './budget';
-import { convert, settleCur } from './finance';
+import { cashflow, convert, settleCur } from './finance';
 import { TERM_DAYS, openOf } from './pages/Company';
 import type { AskSet, Budget, Data } from './types';
 import { today } from './util';
@@ -45,6 +45,16 @@ export function companySets(d: Data): { year: string; cur: string; sets: AskSet[
   const cash = sum(banks.map(a => convert(a.balance || 0, a.currency, cur as never, rates)));
   const overdue = (xs: { v: number; late: number }[]) => sum(xs.filter(x => x.late > 0).map(x => x.v));
 
+  // Money in and out of the business accounts, as on the page Cash flow: the last twelve months up to this one,
+  // so a question about "the last three months" is answered across a turn of the year as well.
+  const flow = new Map(cashflow(d).map(f => [f.month, f]));
+  const flowCur = settleCur(d);
+  const last12 = Array.from({ length: 12 }, (_, k) => {
+    const at = new Date(Date.UTC(Number(year), Number(now.slice(5, 7)) - 1 - (11 - k), 1));
+    return `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+  const flowOf = (m: string, k: 'in' | 'out' | 'net') => r0(convert(flow.get(m)?.[k] || 0, flowCur, cur, rates));
+
   const sets: AskSet[] = [
     { id: 'position', title: 'Where the company stands today', unit: cur,
       labels: ['Cash today', 'Receivables open', 'of which overdue', 'Payables open', 'of which overdue', 'Cash after open items'],
@@ -66,6 +76,10 @@ export function companySets(d: Data): { year: string; cur: string; sets: AskSet[
       ] },
     { id: 'by_month', title: `Revenue and gross profit per month ${year}`, unit: cur, labels: MONTHS.slice(0, upto),
       series: [{ name: 'Revenue', values: act.revenue.slice(0, upto).map(r0) }, { name: 'Gross profit', values: act.gp.slice(0, upto).map(r0) }] },
+    { id: 'cashflow_by_month', title: 'Cash flow per month, last 12 months', unit: cur,
+      note: 'money that moved on the business accounts, incl. bank fees, without moves between own accounts; the last month is the current one and not complete; a month with nothing in and nothing out has no bank movements in NFI, which can mean its statements are not imported yet; this is cash, not revenue',
+      labels: last12.map(m => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`),
+      series: [{ name: 'Net', values: last12.map(m => flowOf(m, 'net')) }, { name: 'Money in', values: last12.map(m => flowOf(m, 'in')) }, { name: 'Money out', values: last12.map(m => flowOf(m, 'out')) }] },
     { id: 'revenue_by_customer', title: `Revenue per customer ${year}`, unit: cur, labels: customers.map(c => c[0]),
       series: [{ name: 'Revenue', values: customers.map(c => r0(c[1])) }, { name: 'Share %', values: customers.map(c => (revenue > 0 ? r1((c[1] / revenue) * 100) : 0)) }] },
     { id: 'receivables_open', title: 'Open receivables', unit: cur, note: `days overdue count from ${TERM_DAYS} days after the invoice date; negative = not due yet`, labels: rec.map(x => x.label),
@@ -87,6 +101,6 @@ export function setsAsText(sets: AskSet[]): string {
 export const SET_PAGE: Record<string, { page: string; label: string }> = {
   position: { page: 'overview', label: 'Overview' }, result: { page: 'overview', label: 'Overview' },
   revenue_by_project: { page: 'margin', label: 'Margin' }, gross_profit_by_project: { page: 'margin', label: 'Margin' }, margin_by_project: { page: 'margin', label: 'Margin' },
-  by_month: { page: 'budgets', label: 'Budgets' }, revenue_by_customer: { page: 'margin', label: 'Margin' },
+  by_month: { page: 'budgets', label: 'Budgets' }, cashflow_by_month: { page: 'cashflow', label: 'Cash flow' }, revenue_by_customer: { page: 'margin', label: 'Margin' },
   receivables_open: { page: 'invoices', label: 'Invoices' }, payables_open: { page: 'invoices', label: 'Invoices' },
 };
