@@ -1,0 +1,35 @@
+# Additions to /opt/openclaw/docker-compose.override.yml for NFI on the server.
+# The token is taken from the .env that is already there; it is not written anywhere new.
+services:
+  openclaw-gateway:
+    volumes:
+      # The assistant may read the NFI data, not change it.
+      - /opt/openclaw/nfi-data:/home/node/.openclaw/workspace/nfi:ro
+
+  nginx:
+    volumes:
+      - /opt/openclaw/nfi-app:/var/www/app/NIS:ro
+
+  nfi-sync:
+    image: node:22-alpine
+    user: "1000:1000"
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      NFI_SYNC_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      NFI_DATA_DIR: /data
+    volumes:
+      - /opt/openclaw/nfi-sync/server.mjs:/app/server.mjs:ro
+      - /opt/openclaw/nfi-data:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/nfi-api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped

@@ -6,12 +6,15 @@ import { BANKS } from '../banks';
 import { download, longDate, norm, parseAmount, today } from '../util';
 import { learnedFrom, learnedType } from '../classify';
 import { Segmented, TypeMark, ask, tell } from '../ui';
-import { NEEDS_GATEWAY, setNexusGateway, setNexusName, setNexusToken, useNexusGateway, useNexusName, useNexusToken } from '../Nexus';
+import { CAN_SERVER_SYNC, NEEDS_GATEWAY, setNexusGateway, setNexusName, setNexusToken, useNexusGateway, useNexusName, useNexusToken } from '../Nexus';
 
 export function Settings() {
   const { data, sync, saveSettings, replace } = useStore();
   const [rates, setRates] = useState({ EUR: String(data.settings.rates.EUR), GBP: String(data.settings.rates.GBP), USD: String(data.settings.rates.USD), CNY: String(data.settings.rates.CNY ?? 0.51) });
   const fileIn = useRef<HTMLInputElement>(null);
+  const onServer = sync.mode === 'server';
+  const hasToken = !!useNexusToken();
+  const noToken = onServer && sync.status === 'needs-auth';
   const status: Record<string, string> = {
     off: 'Not connected', idle: 'Up to date', syncing: 'Syncing…', 'needs-auth': 'Sign in again to sync', offline: 'Offline · will sync later', error: 'Sync problem',
   };
@@ -21,21 +24,38 @@ export function Settings() {
       <h1 className="m-0 text-2xl font-bold">Settings</h1>
 
       <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">
-        <h2 className="m-0 text-base font-semibold">Google Drive</h2>
-        <p className="m-0 text-note text-[13px]">Your ledger is saved in your own Google Drive (folder “NIS › NFI”), so phone and computer show the same data. Uploaded statements are stored there too. Nothing is kept on any other server.</p>
+        <h2 className="m-0 text-base font-semibold">{onServer ? 'Your data · on your server' : 'Google Drive'}</h2>
+        <p className="m-0 text-note text-[13px]">{onServer
+          ? 'Your ledger is kept on your own server, next to NEXUS-01, so every device shows the same data and the assistant can read it. The server keeps earlier states. A copy is written to your Google Drive (folder “NIS › NFI”) whenever this device is signed in to Google.'
+          : 'Your ledger is saved in your own Google Drive (folder “NIS › NFI”), so phone and computer show the same data. Uploaded statements are stored there too. Nothing is kept on any other server.'}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <span className={`text-[13px] font-semibold ${sync.status === 'error' ? 'text-danger' : sync.status === 'idle' ? 'text-pos' : 'text-soft'}`}>{status[sync.status]}{sync.pending && sync.status === 'idle' ? ' · changes waiting' : ''}</span>
+          <span className={`text-[13px] font-semibold ${sync.status === 'error' ? 'text-danger' : sync.status === 'idle' ? 'text-pos' : 'text-soft'}`}>{noToken ? (hasToken ? 'The server did not accept the token · disconnect NEXUS-01 below and enter it again' : 'The token is missing · open NEXUS-01 at the top right to enter it') : status[sync.status]}{sync.pending && sync.status === 'idle' ? ' · changes waiting' : ''}</span>
           {sync.lastSync && <span className="text-xs text-note">last sync {new Date(sync.lastSync).toLocaleString()}</span>}
         </div>
-        {sync.error && <div className="text-[13px] text-danger">{sync.error}</div>}
+        {sync.error && !noToken && <div className="text-[13px] text-danger">{sync.error}</div>}
         <div className="flex flex-wrap gap-2">
-          {!sync.connected ? <button type="button" className="btn btn-primary" onClick={sync.connect}>Connect Google Drive</button> : (
+          {!sync.connected ? (
             <>
-              <button type="button" className="btn btn-primary" onClick={sync.syncNow}>{sync.status === 'needs-auth' ? 'Sign in & sync' : 'Sync now'}</button>
-              <button type="button" className="btn btn-ghost" onClick={async () => { if (await ask('Disconnect Google Drive on this device? Your data stays in Drive and on this device.')) sync.disconnect(); }}>Disconnect</button>
+              {CAN_SERVER_SYNC && <button type="button" className="btn btn-primary" onClick={sync.connectServer}>Keep the data on this server</button>}
+              <button type="button" className={`btn ${CAN_SERVER_SYNC ? 'btn-ghost' : 'btn-primary'}`} onClick={sync.connect}>Connect Google Drive</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn-primary" onClick={sync.syncNow}>{!onServer && sync.status === 'needs-auth' ? 'Sign in & sync' : 'Sync now'}</button>
+              {!onServer && CAN_SERVER_SYNC && <button type="button" className="btn btn-ghost" onClick={async () => { if (await ask('Move the master copy from Google Drive to this server? What is on the server stays; what only this device has is added. Drive then gets a copy whenever you are signed in to Google.', { ok: 'Move to the server' })) sync.connectServer(); }}>Move to this server</button>}
+              <button type="button" className="btn btn-ghost" onClick={async () => { if (await ask(onServer ? 'Stop syncing with the server on this device? Your data stays on the server and on this device.' : 'Disconnect Google Drive on this device? Your data stays in Drive and on this device.')) sync.disconnect(); }}>Disconnect</button>
             </>
           )}
         </div>
+        {onServer && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+            <div className="text-[13px]">
+              <span className="font-semibold">Copy in Google Drive</span>
+              <span className="text-note"> · {sync.driveCopy.at ? `last written ${new Date(sync.driveCopy.at).toLocaleString()}` : 'not written yet'}{sync.driveCopy.pending ? ' · a newer state is waiting' : ''}</span>
+            </div>
+            {(sync.driveCopy.pending || !sync.googleSignedIn) && <button type="button" className="btn btn-ghost btn-sm" onClick={sync.signInForCopy}>{sync.googleSignedIn ? 'Write the copy now' : 'Sign in to Google'}</button>}
+          </div>
+        )}
       </section>
 
       <section className="bg-card border border-line rounded-xl p-5 flex flex-col gap-3">

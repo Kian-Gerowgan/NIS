@@ -164,7 +164,7 @@ export function App() {
   const fullDate = (iso: string) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
   const total = balances.reduce((s, a) => s + toAed(a.balance!, a.currency, data.settings.rates), 0);
   const syncDot = sync.status === 'idle' ? 'bg-pos' : sync.status === 'error' || sync.status === 'needs-auth' ? 'bg-danger' : sync.status === 'off' ? 'bg-dash' : 'bg-priv-text';
-  const syncText = sync.status === 'off' ? 'Not synced' : sync.status === 'idle' ? (sync.pending ? 'Saving…' : 'Synced') : sync.status === 'syncing' ? 'Syncing…' : sync.status === 'needs-auth' ? 'Sign in to sync' : sync.status === 'offline' ? 'Offline' : 'Sync problem';
+  const syncText = sync.status === 'off' ? 'Not synced' : sync.status === 'idle' ? (sync.pending ? 'Saving…' : 'Synced') : sync.status === 'syncing' ? 'Syncing…' : sync.status === 'needs-auth' ? (sync.mode === 'server' ? 'Token needed' : 'Sign in to sync') : sync.status === 'offline' ? 'Offline' : 'Sync problem';
 
   // Company view (chosen on the Overview): the private pages leave the menu.
   const readMeeting = () => { try { return localStorage.getItem('nl:ov:view') === 'company'; } catch { return false; } };

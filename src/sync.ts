@@ -1,3 +1,6 @@
+// Two places can hold the master copy, chosen per device in Settings: the owner's own server (the data
+// file next to the assistant, which can then read it), or Google Drive. With the server as master, a copy
+// is still written to Drive whenever this device is signed in to Google, as a backup outside the server.
 // Keeps the ledger in sync with `NIS/NFI/ledger-data.json` in Google Drive (same design as
 // My Travel Planner). Every device keeps a full local copy, so the app works offline; Drive is the
 // master. Concurrent edits are merged per account/transaction/statement/rule against the last synced
@@ -5,6 +8,7 @@
 // version is first saved as a conflict backup in Drive › Backups, so nothing is lost.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as drive from './drive';
+import * as server from './server';
 import type { Data } from './types';
 import { DEFAULT_SETTINGS, emptyData } from './sample';
 import { today } from './util';
@@ -19,6 +23,10 @@ export type FirstChoice = 'empty' | 'upload';
 
 interface Meta {
   connected: boolean;
+  /** Where the master copy is; Drive when not set. */
+  mode?: 'drive' | 'server';
+  /** Server mode: when the copy in Drive was last written, and whether a newer state still waits to be copied. */
+  driveCopy?: number; copyPending?: boolean;
   /** 2 = the app's folder is Drive › NIS › NFI (checked, and moved there when it was the old folder). */
   layout?: number;
   folderId?: string; backupsId?: string; statementsId?: string; fileId?: string;
@@ -93,7 +101,9 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
   dataRef.current = data;
   const busy = useRef(false);
   const again = useRef(false);
-  const [state, setState] = useState<SyncState>(() => ({ status: meta.current.connected ? (drive.hasValidToken() ? 'idle' : 'needs-auth') : 'off', lastSync: meta.current.lastSync }));
+  const signedIn = (m: Meta) => (m.mode === 'server' ? server.hasToken() : drive.hasValidToken());
+  const [state, setState] = useState<SyncState>(() => ({ status: meta.current.connected ? (signedIn(meta.current) ? 'idle' : 'needs-auth') : 'off', lastSync: meta.current.lastSync }));
+  const [driveCopy, setDriveCopy] = useState<{ at?: number; pending: boolean }>(() => ({ at: meta.current.driveCopy, pending: !!meta.current.copyPending }));
   const [choice, setChoice] = useState<null | ((c: FirstChoice) => void)>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -105,11 +115,80 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
     if (m.fileId && m.backupsId) await drive.copyFile(m.fileId, name, m.backupsId);
   };
 
+  /** Server mode: writes the current state to the data file in Drive, when this device is signed in to Google. A failure only leaves the copy waiting. */
+  const copyToDrive = async (m: Meta, data: Data) => {
+    if (!m.copyPending) return;
+    if (drive.hasValidToken() && navigator.onLine) {
+      try {
+        if (!m.folderId || m.layout !== 2) { m.folderId = await drive.appFolder(m.folderId); m.layout = 2; }
+        if (!m.fileId) m.fileId = (await drive.findFile(drive.DATA_FILE, m.folderId))?.id;
+        if (m.fileId) await drive.updateJson(m.fileId, data); else m.fileId = (await drive.createJson(m.folderId, drive.DATA_FILE, data)).id;
+        m.driveCopy = Date.now(); m.copyPending = false;
+      } catch { /* stays pending; tried again with the next sync */ }
+    }
+    saveMeta(m);
+    setDriveCopy({ at: m.driveCopy, pending: !!m.copyPending });
+  };
+
+  /** One round with the server as master. Same steps as with Drive; the server keeps the replaced states itself. */
+  const serverRound = async (m: Meta): Promise<Data> => {
+    const local = dataRef.current;
+    const v = await server.version();
+    let result: Data;
+    if (v === '0') {
+      // Nothing on the server yet: this device's data becomes the first state.
+      let start = strip(local);
+      if (local.sample) start = (await askFirstChoice()) === 'empty' ? strip(emptyData()) : strip({ ...local, transactions: local.transactions.map(t => ({ ...t, id: t.id.replace(/^demo-/, 'tx-'), source: 'manual' as const })) });
+      m.baseVersion = await server.save(start, v);
+      m.copyPending = true;
+      result = start;
+      replaceData({ ...start, sample: false });
+    } else if (v === m.baseVersion && m.base) {
+      if (canon(local) !== canon(m.base)) { m.baseVersion = await server.save(strip(local), v); m.copyPending = true; }
+      result = strip(local);
+    } else {
+      const got = await server.load();
+      const remote = strip(got.data as Partial<Data>);
+      let merged: Data, conflicts = 0;
+      if (!m.base) merged = local.sample ? remote : adopt(local, remote);
+      else ({ data: merged, conflicts } = merge(m.base, local, remote));
+      if (canon(merged) !== canon(remote)) { m.baseVersion = await server.save(merged, got.version); m.copyPending = true; }
+      else m.baseVersion = got.version;
+      result = merged;
+      const now = dataRef.current;
+      const apply = now === local ? merged : merge(strip(local), now, merged).data;
+      if (canon(apply) !== canon(now) || now.sample) replaceData({ ...apply, sample: false });
+      if (conflicts) setNotice(`${conflicts} item${conflicts === 1 ? ' was' : 's were'} changed on two devices. This device’s version was kept; the other is in the server’s history.`);
+    }
+    return result;
+  };
+
   const run = useCallback(async (interactive = false) => {
     const m = meta.current;
     if (!m.connected) return;
     if (busy.current) { again.current = true; return; }
     if (!navigator.onLine) { setState(s => ({ ...s, status: 'offline' })); return; }
+    if (m.mode === 'server') {
+      if (!server.hasToken()) { setState(s => ({ ...s, status: 'needs-auth' })); return; }
+      busy.current = true;
+      setState(s => ({ ...s, status: 'syncing' }));
+      try {
+        m.base = await serverRound(m); m.lastSync = Date.now();
+        saveMeta(m);
+        setState({ status: 'idle', lastSync: m.lastSync });
+        await copyToDrive(m, m.base);
+      } catch (e: any) {
+        saveMeta(m);
+        if (e instanceof server.StaleError) again.current = true;
+        else if (e instanceof server.ServerAuthError) setState(s => ({ ...s, status: 'needs-auth', error: e.message }));
+        else if (!navigator.onLine) setState(s => ({ ...s, status: 'offline' }));
+        else setState(s => ({ ...s, status: 'error', error: e.message || String(e) }));
+      } finally {
+        busy.current = false;
+        if (again.current) { again.current = false; setTimeout(() => run(false), 300); }
+      }
+      return;
+    }
     if (!drive.hasValidToken()) {
       if (!interactive) { setState(s => ({ ...s, status: 'needs-auth' })); return; }
       try { await drive.signIn(false); } catch (e: any) { setState(s => ({ ...s, status: 'needs-auth', error: e.message })); return; }
@@ -177,6 +256,21 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
     await run(true);
   }, [run]);
 
+  /** Makes the server the master on this device. What is on the server wins; items only this device has are added. */
+  const connectServer = useCallback(async () => {
+    meta.current = { connected: true, mode: 'server', copyPending: true };
+    saveMeta(meta.current);
+    setDriveCopy({ pending: true });
+    await run(true);
+  }, [run]);
+
+  /** Server mode: signs in to Google so the copy in Drive can be written, and writes it. */
+  const signInForCopy = useCallback(async () => {
+    try { await drive.signIn(!meta.current.driveCopy); } catch { return; }
+    const m = meta.current;
+    if (m.mode === 'server' && m.base) { m.copyPending = true; await copyToDrive(m, m.base); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const disconnect = useCallback(() => {
     drive.signOut();
     meta.current = { connected: false };
@@ -215,10 +309,11 @@ export function useDriveSync(data: Data, replaceData: (d: Data) => void) {
   }, [data, pending, run]);
 
   return useMemo(() => ({
-    ...state, pending, connected: meta.current.connected,
-    syncNow: () => run(true), connect, disconnect, uploadStatement,
+    ...state, pending, connected: meta.current.connected, mode: (meta.current.connected ? meta.current.mode || 'drive' : undefined) as 'drive' | 'server' | undefined,
+    driveCopy, googleSignedIn: drive.hasValidToken(),
+    syncNow: () => run(true), connect, connectServer, signInForCopy, disconnect, uploadStatement,
     choice, notice, clearNotice: () => setNotice(null),
-  }), [state, pending, run, connect, disconnect, uploadStatement, choice, notice]);
+  }), [state, pending, run, connect, connectServer, signInForCopy, disconnect, uploadStatement, choice, notice, driveCopy]);
 }
 
 export type Sync = ReturnType<typeof useDriveSync>;

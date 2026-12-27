@@ -13,11 +13,18 @@ type Msg = { id: number; from: 'you' | 'nexus'; text: string; error?: boolean; s
 // The preview hands questions to the gateway through its own dev server. A published copy has no such helper and
 // talks to the gateway directly, at the address typed in under Settings; that address is kept in this browser only.
 const GATEWAY_KEY = 'nl:nexus-gateway';
-/** True where the app runs without the dev server's helper, so the gateway address has to be entered. */
-export const NEEDS_GATEWAY = !import.meta.env.DEV;
+/** True where the app is served from somewhere else than the gateway's own server (the copy on GitHub Pages). */
+const ELSEWHERE = /\.github\.io$/i.test(location.hostname);
+/** True where the gateway address has to be entered: not in the preview (its dev server hands questions on) and not on the gateway's own server. */
+export const NEEDS_GATEWAY = !import.meta.env.DEV && ELSEWHERE;
 const cleanGateway = (v: string) => v.trim().replace(/\/+$/, '').replace(/\/v1$/, '');
 const readGateway = () => { try { return cleanGateway(localStorage.getItem(GATEWAY_KEY) || ''); } catch { return ''; } };
-const api = () => (readGateway() ? `${readGateway()}/v1` : `${import.meta.env.BASE_URL}__nexus/v1`);
+/** Where the gateway is: the address typed in, the preview's helper, or this very server. */
+const root = () => readGateway() || (import.meta.env.DEV || ELSEWHERE ? `${import.meta.env.BASE_URL}__nexus` : location.origin);
+const api = () => `${root()}/v1`;
+export const nexusRoot = root;
+/** The data file can be kept on the server where the app and the server are one address. Not in the preview: its test data must never become the server's data. */
+export const CAN_SERVER_SYNC = !import.meta.env.DEV && !ELSEWHERE;
 /** What to say when the gateway gives no answer at all. */
 export const unreachable = () => (NEEDS_GATEWAY
   ? readGateway() ? 'NEXUS-01 could not be reached. Check the gateway address under Settings, that the gateway is running, and that it accepts requests from this page.' : 'NEXUS-01 is not set up in this browser yet. Enter the gateway address under Settings.'
@@ -44,6 +51,8 @@ function readPage(): { text: string; rows: number; cut: boolean } | null {
 
 const TOKEN_EVENT = 'nl:nexus-token';
 const readToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } };
+/** The gateway token as typed in on this device; empty when there is none. */
+export const nexusToken = () => readToken() || sessionToken;
 let sessionToken = ''; // private mode: storage refuses, the token then lasts for this visit only
 
 /** Store the gateway address in this browser, or forget it with an empty string. */
